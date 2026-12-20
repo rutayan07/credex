@@ -38,6 +38,10 @@ function fixtureModel(
     write?: number;
     minTokens: number;
   },
+  batch?: {
+    input: number;
+    output: number;
+  },
 ): ModelEntry {
   return {
     id,
@@ -54,26 +58,42 @@ function fixtureModel(
             : { cacheWrite: fixturePrice(cache.write) }),
           minCacheablePrefixTokens: fixtureCount(cache.minTokens),
         }),
+    ...(batch === undefined
+      ? {}
+      : {
+          batchInput: fixturePrice(batch.input),
+          batchOutput: fixturePrice(batch.output),
+        }),
   };
 }
 
-// Fixture model: GPT-6.3 Astra with fake input/output prices ($100 / $200) and
-// deliberately fake cache prices ($11.11 read / $17.77 write, 100-token min).
+// Fixture model: GPT-6.3 Astra with fake input/output prices ($100 / $200),
+// deliberately fake cache prices ($11.11 read / $17.77 write, 100-token min)
+// and fake batch prices ($44 / $88).
 const fixtureAstra = fixtureModel(
   "openai-gpt-6-3-astra",
   "GPT-6.3 Astra",
   100,
   200,
   { read: 11.11, write: 17.77, minTokens: 100 },
+  { input: 44, output: 88 },
 );
 
-// Fixture model: GPT-6.2 Sol with fake input/output prices ($20 / $40) and
-// deliberately fake cache prices ($1.11 read / $2.22 write, 100-token min).
-const fixtureSol = fixtureModel("openai-gpt-6-2-sol", "GPT-6.2 Sol", 20, 40, {
-  read: 1.11,
-  write: 2.22,
-  minTokens: 100,
-});
+// Fixture model: GPT-6.2 Sol with fake input/output prices ($20 / $40),
+// deliberately fake cache prices ($1.11 read / $2.22 write, 100-token min)
+// and fake batch prices ($8 / $16).
+const fixtureSol = fixtureModel(
+  "openai-gpt-6-2-sol",
+  "GPT-6.2 Sol",
+  20,
+  40,
+  {
+    read: 1.11,
+    write: 2.22,
+    minTokens: 100,
+  },
+  { input: 8, output: 16 },
+);
 
 // Fixture model: GPT-6 Luna with fake input/output prices ($2 / $4) and no
 // prompt-caching fields so tests can exercise the unsupported-caching path.

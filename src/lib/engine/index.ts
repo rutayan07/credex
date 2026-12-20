@@ -20,6 +20,7 @@ import {
 import type { WorkloadLine } from "../workload/types";
 import { CACHE_HIT_RATE, CACHE_RETENTION_HOURS } from "./constants";
 import type {
+  BatchPricingRule,
   EngineResult,
   LineFlag,
   LineResult,
@@ -61,6 +62,14 @@ interface CachingOutcome {
   afterCaching: number;
   cachingSaving: number;
   cachingReason: string;
+  flags: LineFlag[];
+}
+
+interface BatchOutcome {
+  afterBatch: number;
+  batchSaving: number;
+  batchReason: string;
+  batchPricingRule: BatchPricingRule;
   flags: LineFlag[];
 }
 
@@ -206,6 +215,80 @@ function applyCaching(
   };
 }
 
+function applyBatch(
+  line: WorkloadLine,
+  chosenModel: ModelEntry,
+  afterCaching: number,
+): BatchOutcome {
+  const batchInput = chosenModel.batchInput;
+  const batchOutput = chosenModel.batchOutput;
+
+  if (!isPrice(batchInput) || !isPrice(batchOutput)) {
+    return {
+      afterBatch: afterCaching,
+      batchSaving: 0,
+      batchReason: `${chosenModel.name} has no recorded batch input and output prices, so batch is not offered.`,
+      batchPricingRule: "batch-not-offered",
+      flags: ["batch-not-offered"],
+    };
+  }
+
+  const batchableShare = line.batchableShare;
+  if (batchableShare <= 0) {
+    return {
+      afterBatch: afterCaching,
+      batchSaving: 0,
+      batchReason: `Batchable share is 0%, so batch pricing was not applied on ${chosenModel.name}.`,
+      batchPricingRule: "no-batchable-share",
+      flags: ["batch-no-batchable-share"],
+    };
+  }
+
+  const batchOnlyCost =
+    (line.requestsPerMonth *
+      batchableShare *
+      (line.avgInputTokens * batchInput.usdPer1M +
+        line.avgOutputTokens * batchOutput.usdPer1M)) /
+    TOKENS_PER_MILLION;
+  const cachingCostOnBatchableShare = afterCaching * batchableShare;
+
+  // NON-STACKING RULE: no catalog entry documents batch and caching discounts
+  // stacking with combined recorded rates, so a batchable request takes the
+  // cheaper single path (batch-only prices or its step-2 caching price), never
+  // both discounts.
+  if (batchOnlyCost < cachingCostOnBatchableShare) {
+    const nonBatchableCost = afterCaching * (1 - batchableShare);
+    const rawAfterBatch = nonBatchableCost + batchOnlyCost;
+    const rawSaving = afterCaching - rawAfterBatch;
+
+    if (rawSaving < 0) {
+      return {
+        afterBatch: afterCaching,
+        batchSaving: 0,
+        batchReason: `Batch pricing would have raised the cost on the batchable share of ${chosenModel.name}, so the saving was clamped to $0.`,
+        batchPricingRule: "batch-saving-clamped",
+        flags: ["batch-saving-clamped"],
+      };
+    }
+
+    return {
+      afterBatch: rawAfterBatch,
+      batchSaving: rawSaving,
+      batchReason: `Applied recorded batch input and output prices to the ${Math.round(batchableShare * 100)}% batchable share of ${chosenModel.name}; the other requests kept their step-2 price.`,
+      batchPricingRule: "non-stacking-cheaper-of-batch-or-caching",
+      flags: ["batch-applied"],
+    };
+  }
+
+  return {
+    afterBatch: afterCaching,
+    batchSaving: 0,
+    batchReason: `Kept the step-2 price on the ${Math.round(batchableShare * 100)}% batchable share of ${chosenModel.name} because it was cheaper than or equal to batch-only pricing; batch and caching were not stacked.`,
+    batchPricingRule: "non-stacking-cheaper-of-batch-or-caching",
+    flags: ["batch-not-cheaper"],
+  };
+}
+
 export function calculateLine(
   line: WorkloadLine,
   catalog: PricingCatalog,
@@ -246,6 +329,9 @@ export function calculateLine(
   const caching = applyCaching(line, chosenModel, afterDowngrade);
   const afterCaching = caching.afterCaching;
   flags.push(...caching.flags);
+  const batch = applyBatch(line, chosenModel, afterCaching);
+  const afterBatch = batch.afterBatch;
+  flags.push(...batch.flags);
   const chosenModelId = chosenModel.id as ModelId;
 
   const topOptions: TopOption[] = eligible
@@ -267,17 +353,21 @@ export function calculateLine(
       baseline,
       afterDowngrade,
       afterCaching,
+      afterBatch,
     },
     savingsByLever: {
       downgrade: downgradeSaving,
       caching: caching.cachingSaving,
+      batch: batch.batchSaving,
     },
-    finalCost: afterCaching,
+    finalCost: afterBatch,
     chosenModelId,
     chosenProvider,
     flags,
     reason,
     cachingReason: caching.cachingReason,
+    batchPricingRule: batch.batchPricingRule,
+    batchReason: batch.batchReason,
     baselineNote: BASELINE_ASSUMPTION_NOTE,
     topOptions,
   };
@@ -297,9 +387,14 @@ export function calculate(
     (sum, line) => sum + line.runningCosts.afterCaching,
     0,
   );
+  const afterBatch = lineResults.reduce(
+    (sum, line) => sum + line.runningCosts.afterBatch,
+    0,
+  );
   const downgradeSaving = baseline - afterDowngrade;
   const cachingSaving = afterDowngrade - afterCaching;
-  const totalSavings = baseline - afterCaching;
+  const batchSaving = afterCaching - afterBatch;
+  const totalSavings = baseline - afterBatch;
 
   return {
     lines: lineResults,
@@ -309,13 +404,15 @@ export function calculate(
         baseline,
         afterDowngrade,
         afterCaching,
+        afterBatch,
       },
       savingsByLever: {
         downgrade: downgradeSaving,
         caching: cachingSaving,
+        batch: batchSaving,
       },
       totalSavings,
-      finalCost: afterCaching,
+      finalCost: afterBatch,
     },
   };
 }

@@ -9,17 +9,30 @@ export type LineFlag =
   | "caching-applied"
   | "caching-not-supported"
   | "caching-prefix-too-short"
-  | "caching-saving-clamped";
+  | "caching-saving-clamped"
+  | "batch-applied"
+  | "batch-not-offered"
+  | "batch-no-batchable-share"
+  | "batch-not-cheaper"
+  | "batch-saving-clamped";
+
+export type BatchPricingRule =
+  | "batch-not-offered"
+  | "no-batchable-share"
+  | "non-stacking-cheaper-of-batch-or-caching"
+  | "batch-saving-clamped";
 
 export interface RunningCosts {
   baseline: number;
   afterDowngrade: number;
   afterCaching: number;
+  afterBatch: number;
 }
 
 export interface SavingsByLever {
   downgrade: number;
   caching: number;
+  batch: number;
 }
 
 export interface TopOption {
@@ -41,6 +54,8 @@ export interface LineResult {
   flags: LineFlag[];
   reason: string;
   cachingReason: string;
+  batchPricingRule: BatchPricingRule;
+  batchReason: string;
   baselineNote: string;
   topOptions: TopOption[];
 }
