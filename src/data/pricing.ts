@@ -111,6 +111,31 @@ const OPENAI_CACHE_TTL = text(
   OPENAI_CACHING_URL,
 );
 
+const ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
+const ANTHROPIC_PROMPT_CACHING_URL = "https://platform.claude.com/docs/en/build-with-claude/prompt-caching";
+const GOOGLE_PRICING_URL = "https://ai.google.dev/gemini-api/docs/pricing";
+const GOOGLE_CACHING_URL = "https://ai.google.dev/gemini-api/docs/caching";
+
+const ANTHROPIC_CACHE_STORAGE = absent(
+  ANTHROPIC_PRICING_URL,
+  "No separate cache storage fee is listed on the pricing page; prompt caching is billed per cache write and cache read.",
+);
+
+const ANTHROPIC_CACHE_TTL = text(
+  "5-minute default; 1-hour cache duration available at 2x base input price. Cache entries refresh at no additional cost when used.",
+  ANTHROPIC_PROMPT_CACHING_URL,
+);
+
+const GEMINI_4_CACHE_STORAGE = absent(
+  GOOGLE_CACHING_URL,
+  "No storage fee for implicit caching on Gemini 4 models; explicit caching is not supported.",
+);
+
+const GEMINI_4_CACHE_TTL = text(
+  "Implicit caching only; best-effort retention in memory up to 24 hours, with evicted prefixes potentially kept in encrypted durable SSD storage for up to 12 hours. Starting January 12, 2027, implicit caching gets a default minimum 5-minute TTL for the 95% read discount.",
+  GOOGLE_CACHING_URL,
+);
+
 export const pricingCatalog: PricingCatalog = {
   checkedOn: CHECKED_ON,
   providers: [
@@ -203,6 +228,214 @@ export const pricingCatalog: PricingCatalog = {
             "Batch rates are 50% of Standard short-context rates; the Batch pricing table lists batch cached-input and cache-write rates.",
           longContextNote:
             "Above 272,000 input tokens, long-context rates apply to the entire request: input $0.20, cached input $0.02, output $0.75, 30m cache write $0.25 and 12h cache write $0.50 per 1M tokens. This slice models Standard short-context rates only.",
+        },
+      ],
+    },
+    {
+      provider: "Anthropic",
+      models: [
+        {
+          id: "anthropic-claude-fable-5-2",
+          name: "Claude Fable 5.2",
+          contextWindow: count(
+            1_000_000,
+            "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+            "Model page states 1M tokens.",
+          ),
+          input: price(8, ANTHROPIC_PRICING_URL),
+          output: price(40, ANTHROPIC_PRICING_URL),
+          cachedInputRead: price(
+            0.2,
+            ANTHROPIC_PRICING_URL,
+            "Cache hits and refreshes; 0.025x base input price.",
+          ),
+          cacheWrite: price(
+            10,
+            ANTHROPIC_PRICING_URL,
+            "5-minute cache write; 1-hour cache write is $16 per MTok (2x base input price).",
+          ),
+          cacheStoragePer1MTokenHour: ANTHROPIC_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            512,
+            ANTHROPIC_PROMPT_CACHING_URL,
+            "Minimum cacheable prompt length for Claude Fable 5.2, Claude Sonnet 5.5 and Claude Haiku 5.5 is 512 tokens.",
+          ),
+          cacheTtl: ANTHROPIC_CACHE_TTL,
+          batchInput: price(4, ANTHROPIC_PRICING_URL),
+          batchOutput: price(20, ANTHROPIC_PRICING_URL),
+          batchDiscountNote:
+            "Batch API offers a 50 percent discount on both input and output tokens; listed batch rates are $4 input / $20 output per MTok.",
+        },
+        {
+          id: "anthropic-claude-sonnet-5-5",
+          name: "Claude Sonnet 5.5",
+          contextWindow: count(
+            1_000_000,
+            "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+            "Model page states 1M tokens.",
+          ),
+          input: price(2, ANTHROPIC_PRICING_URL),
+          output: price(10, ANTHROPIC_PRICING_URL),
+          cachedInputRead: price(
+            0.1,
+            ANTHROPIC_PRICING_URL,
+            "Cache hits and refreshes; 0.05x base input price.",
+          ),
+          cacheWrite: price(
+            2.5,
+            ANTHROPIC_PRICING_URL,
+            "5-minute cache write; 1-hour cache write is $4 per MTok (2x base input price).",
+          ),
+          cacheStoragePer1MTokenHour: ANTHROPIC_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            512,
+            ANTHROPIC_PROMPT_CACHING_URL,
+            "Minimum cacheable prompt length for Claude Fable 5.2, Claude Sonnet 5.5 and Claude Haiku 5.5 is 512 tokens.",
+          ),
+          cacheTtl: ANTHROPIC_CACHE_TTL,
+          batchInput: price(1, ANTHROPIC_PRICING_URL),
+          batchOutput: price(5, ANTHROPIC_PRICING_URL),
+          batchDiscountNote:
+            "Batch API offers a 50 percent discount on both input and output tokens; listed batch rates are $1 input / $5 output per MTok.",
+        },
+        {
+          id: "anthropic-claude-haiku-5-5",
+          name: "Claude Haiku 5.5",
+          contextWindow: count(
+            1_000_000,
+            "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+            "Model page states 1M tokens.",
+          ),
+          input: price(0.1, ANTHROPIC_PRICING_URL),
+          output: price(0.5, ANTHROPIC_PRICING_URL),
+          cachedInputRead: price(
+            0.01,
+            ANTHROPIC_PRICING_URL,
+            "Cache hits and refreshes for prompts up to 100,000 tokens; $0.05 per MTok for prompts over 100,000 tokens.",
+          ),
+          cacheWrite: price(
+            0.125,
+            ANTHROPIC_PRICING_URL,
+            "5-minute cache write for prompts up to 100,000 tokens; 1-hour cache write is $0.20 per MTok, and prompts over 100,000 tokens pay $0.625 (5m) / $1 (1h) per MTok.",
+          ),
+          cacheStoragePer1MTokenHour: ANTHROPIC_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            512,
+            ANTHROPIC_PROMPT_CACHING_URL,
+            "Minimum cacheable prompt length for Claude Fable 5.2, Claude Sonnet 5.5 and Claude Haiku 5.5 is 512 tokens.",
+          ),
+          cacheTtl: ANTHROPIC_CACHE_TTL,
+          batchInput: price(0.05, ANTHROPIC_PRICING_URL),
+          batchOutput: price(0.25, ANTHROPIC_PRICING_URL),
+          batchDiscountNote:
+            "Batch API offers a 50 percent discount on both input and output tokens; for prompts up to 100,000 tokens, listed batch rates are $0.05 input / $0.25 output per MTok.",
+          longContextNote:
+            "Priced by prompt length: prompts over 100,000 tokens pay input $0.50, output $2.50, cache hits $0.05, 5m cache write $0.625 and 1h cache write $1 per MTok; batch over 100,000 tokens is $0.25 input / $1.25 output. This slice models the up-to-100,000-token base rates.",
+        },
+      ],
+    },
+    {
+      provider: "Google (Gemini)",
+      models: [
+        {
+          id: "google-gemini-4-carbon",
+          name: "Gemini Carbon",
+          contextWindow: count(
+            1_048_576,
+            "https://ai.google.dev/gemini-api/docs/models/gemini-4-carbon",
+            "Unified input and output token limit of 1,048,576 tokens.",
+          ),
+          input: price(4, GOOGLE_PRICING_URL),
+          output: price(20, GOOGLE_PRICING_URL),
+          cachedInputRead: price(
+            0.2,
+            GOOGLE_PRICING_URL,
+            "Implicit caching only; explicit caching is not supported.",
+          ),
+          cacheWrite: absent(
+            GOOGLE_PRICING_URL,
+            "Implicit caching only (explicit caching is not supported); no cache-write surcharge today. Starting January 12, 2027, cache writes on all Gemini 4 models cost 1.25x the base input rate.",
+          ),
+          cacheStoragePer1MTokenHour: GEMINI_4_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            4096,
+            GOOGLE_CACHING_URL,
+            "Minimum 4,096 input tokens for implicit caching on Gemini 4 models.",
+          ),
+          cacheTtl: GEMINI_4_CACHE_TTL,
+          batchInput: price(2, GOOGLE_PRICING_URL),
+          batchOutput: price(10, GOOGLE_PRICING_URL),
+          batchDiscountNote:
+            "Batch API (50% cost reduction); pricing page lists Batch input $2.00 and output $10.00 per 1M tokens, with Batch context caching price $0.10 (implicit caching only).",
+        },
+        {
+          id: "google-gemini-helium",
+          name: "Gemini Helium",
+          contextWindow: count(
+            1_048_576,
+            "https://ai.google.dev/gemini-api/docs/models/gemini-helium",
+            "Unified input and output token limit of 1,048,576 tokens.",
+          ),
+          input: price(1.5, GOOGLE_PRICING_URL),
+          output: price(7.5, GOOGLE_PRICING_URL),
+          cachedInputRead: price(
+            0.075,
+            GOOGLE_PRICING_URL,
+            "Implicit caching only; explicit caching is not supported.",
+          ),
+          cacheWrite: absent(
+            GOOGLE_PRICING_URL,
+            "Implicit caching only (explicit caching is not supported); no cache-write surcharge today. Starting January 12, 2027, cache writes on all Gemini 4 models cost 1.25x the base input rate.",
+          ),
+          cacheStoragePer1MTokenHour: GEMINI_4_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            4096,
+            GOOGLE_CACHING_URL,
+            "Minimum 4,096 input tokens for implicit caching on Gemini 4 models.",
+          ),
+          cacheTtl: GEMINI_4_CACHE_TTL,
+          batchInput: price(0.75, GOOGLE_PRICING_URL),
+          batchOutput: price(3.75, GOOGLE_PRICING_URL),
+          batchDiscountNote:
+            "Batch API (50% cost reduction); pricing page lists Batch input $0.75 and output $3.75 per 1M tokens, with Batch context caching price $0.0375 (implicit caching only).",
+        },
+        {
+          id: "google-gemini-3-5-flash-lite",
+          name: "Gemini 3.5 Flash-Lite",
+          contextWindow: count(
+            1_048_576,
+            "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+            "Input token limit is 1,048,576 tokens; output token limit is 65,536 tokens.",
+          ),
+          input: price(0.3, GOOGLE_PRICING_URL),
+          output: price(2.5, GOOGLE_PRICING_URL),
+          cachedInputRead: price(
+            0.03,
+            GOOGLE_PRICING_URL,
+            "Context caching price; storage is billed separately at $1.00 per 1,000,000 tokens per hour.",
+          ),
+          cacheWrite: absent(
+            GOOGLE_PRICING_URL,
+            "No separate cache-write price is listed on the pricing page; context caching bills cached input tokens at $0.03 per 1M tokens plus $1.00 per 1,000,000 tokens per hour storage.",
+          ),
+          cacheStoragePer1MTokenHour: price(
+            1,
+            GOOGLE_PRICING_URL,
+            "$1.00 per 1,000,000 tokens per hour (storage price).",
+          ),
+          minCacheablePrefixTokens: count(
+            4096,
+            GOOGLE_CACHING_URL,
+            "Gemini 3 models require at least 4,096 input tokens for caching; implicit caching is enabled by default on Gemini 2.5 and newer models.",
+          ),
+          cacheTtl: text(
+            "Explicit caching on Gemini 3 and 2.5 models supports a custom TTL with no minimum or maximum bounds; if not set, TTL defaults to 1 hour. Implicit caching is also enabled by default with no guaranteed retention window.",
+            GOOGLE_CACHING_URL,
+          ),
+          batchInput: price(0.15, GOOGLE_PRICING_URL),
+          batchOutput: price(1.25, GOOGLE_PRICING_URL),
+          batchDiscountNote:
+            "Batch API (50% cost reduction); pricing page lists Batch input $0.15 and output $1.25 per 1M tokens, with Batch context caching price $0.015 and storage $1.00 per 1,000,000 tokens per hour.",
         },
       ],
     },
