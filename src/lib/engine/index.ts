@@ -2,8 +2,12 @@
 // (20%) last. No double-counting; each later lever runs on the model chosen by
 // the downgrade step.
 import type {
+  Absent,
+  CountFact,
   ModelEntry,
   ModelId,
+  Price,
+  PriceOrAbsent,
   PricingCatalog,
   ProviderName,
 } from "../../data/pricing";
@@ -14,6 +18,7 @@ import {
   type Tier,
 } from "../../data/tiers";
 import type { WorkloadLine } from "../workload/types";
+import { CACHE_HIT_RATE, CACHE_RETENTION_HOURS } from "./constants";
 import type {
   EngineResult,
   LineFlag,
@@ -35,11 +40,28 @@ for (const placement of tiers) {
   );
 }
 
+function isPrice(value: PriceOrAbsent | undefined): value is Price {
+  return value !== undefined && "usdPer1M" in value;
+}
+
+function isCount(
+  value: CountFact | Absent | undefined,
+): value is CountFact {
+  return value !== undefined && "tokens" in value;
+}
+
 interface ModelCandidate {
   provider: ProviderName;
   model: ModelEntry;
   tier: Tier;
   listCost: number;
+}
+
+interface CachingOutcome {
+  afterCaching: number;
+  cachingSaving: number;
+  cachingReason: string;
+  flags: LineFlag[];
 }
 
 function tierFor(modelId: string, taskType: TaskType): Tier {
@@ -107,6 +129,83 @@ function eligibleCandidates(
   return candidates.sort(compareCandidates);
 }
 
+function applyCaching(
+  line: WorkloadLine,
+  chosenModel: ModelEntry,
+  afterDowngrade: number,
+): CachingOutcome {
+  const readPrice = chosenModel.cachedInputRead;
+
+  if (!isPrice(readPrice)) {
+    return {
+      afterCaching: afterDowngrade,
+      cachingSaving: 0,
+      cachingReason: `${chosenModel.name} does not offer prompt caching, so caching was skipped.`,
+      flags: ["caching-not-supported"],
+    };
+  }
+
+  const prefixTokens = line.repeatedPrefixShare * line.avgInputTokens;
+  const minimumPrefix = chosenModel.minCacheablePrefixTokens;
+  const minimumTokens = isCount(minimumPrefix) ? minimumPrefix.tokens : 0;
+
+  if (prefixTokens <= 0) {
+    return {
+      afterCaching: afterDowngrade,
+      cachingSaving: 0,
+      cachingReason: `No repeated-prefix tokens were supplied, so caching on ${chosenModel.name} was skipped.`,
+      flags: ["caching-prefix-too-short"],
+    };
+  }
+
+  if (prefixTokens < minimumTokens) {
+    return {
+      afterCaching: afterDowngrade,
+      cachingSaving: 0,
+      cachingReason: `Repeated prefix of ${prefixTokens} tokens is below ${chosenModel.name}'s ${minimumTokens}-token minimum cacheable prefix, so caching was skipped.`,
+      flags: ["caching-prefix-too-short"],
+    };
+  }
+
+  const hitTokens = prefixTokens * CACHE_HIT_RATE;
+  const missTokens = prefixTokens - hitTokens;
+  const uncachedInputTokens = line.avgInputTokens - prefixTokens;
+  const missRate = isPrice(chosenModel.cacheWrite)
+    ? chosenModel.cacheWrite.usdPer1M
+    : chosenModel.input.usdPer1M;
+  const storagePrice = chosenModel.cacheStoragePer1MTokenHour;
+  const storageCost =
+    prefixTokens *
+    (isPrice(storagePrice) ? storagePrice.usdPer1M : 0) *
+    CACHE_RETENTION_HOURS;
+
+  const monthlyCost =
+    (line.requestsPerMonth *
+      (uncachedInputTokens * chosenModel.input.usdPer1M +
+        hitTokens * readPrice.usdPer1M +
+        missTokens * missRate +
+        line.avgOutputTokens * chosenModel.output.usdPer1M +
+        storageCost)) /
+    TOKENS_PER_MILLION;
+  const rawSaving = afterDowngrade - monthlyCost;
+
+  if (rawSaving < 0) {
+    return {
+      afterCaching: afterDowngrade,
+      cachingSaving: 0,
+      cachingReason: `Caching on ${chosenModel.name} would have raised the monthly cost, so the saving was clamped to $0.`,
+      flags: ["caching-saving-clamped"],
+    };
+  }
+
+  return {
+    afterCaching: monthlyCost,
+    cachingSaving: rawSaving,
+    cachingReason: `Applied prompt caching on ${chosenModel.name} at a ${Math.round(CACHE_HIT_RATE * 100)}% hit rate on the repeated prefix${isPrice(storagePrice) ? `, including ${CACHE_RETENTION_HOURS} hour of storage` : ""}.`,
+    flags: ["caching-applied"],
+  };
+}
+
 export function calculateLine(
   line: WorkloadLine,
   catalog: PricingCatalog,
@@ -144,6 +243,9 @@ export function calculateLine(
   }
 
   const downgradeSaving = baseline - afterDowngrade;
+  const caching = applyCaching(line, chosenModel, afterDowngrade);
+  const afterCaching = caching.afterCaching;
+  flags.push(...caching.flags);
   const chosenModelId = chosenModel.id as ModelId;
 
   const topOptions: TopOption[] = eligible
@@ -164,15 +266,18 @@ export function calculateLine(
     runningCosts: {
       baseline,
       afterDowngrade,
+      afterCaching,
     },
     savingsByLever: {
       downgrade: downgradeSaving,
+      caching: caching.cachingSaving,
     },
-    finalCost: afterDowngrade,
+    finalCost: afterCaching,
     chosenModelId,
     chosenProvider,
     flags,
     reason,
+    cachingReason: caching.cachingReason,
     baselineNote: BASELINE_ASSUMPTION_NOTE,
     topOptions,
   };
@@ -188,7 +293,13 @@ export function calculate(
     (sum, line) => sum + line.runningCosts.afterDowngrade,
     0,
   );
-  const totalSavings = baseline - afterDowngrade;
+  const afterCaching = lineResults.reduce(
+    (sum, line) => sum + line.runningCosts.afterCaching,
+    0,
+  );
+  const downgradeSaving = baseline - afterDowngrade;
+  const cachingSaving = afterDowngrade - afterCaching;
+  const totalSavings = baseline - afterCaching;
 
   return {
     lines: lineResults,
@@ -197,12 +308,14 @@ export function calculate(
       runningCosts: {
         baseline,
         afterDowngrade,
+        afterCaching,
       },
       savingsByLever: {
-        downgrade: totalSavings,
+        downgrade: downgradeSaving,
+        caching: cachingSaving,
       },
       totalSavings,
-      finalCost: afterDowngrade,
+      finalCost: afterCaching,
     },
   };
 }

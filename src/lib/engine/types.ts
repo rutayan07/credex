@@ -5,15 +5,21 @@ export type LineFlag =
   | "baseline-assumes-no-caching-or-batching"
   | "downgrade-applied"
   | "downgrade-no-cheaper-eligible-model"
-  | "downgrade-current-model-below-requirement";
+  | "downgrade-current-model-below-requirement"
+  | "caching-applied"
+  | "caching-not-supported"
+  | "caching-prefix-too-short"
+  | "caching-saving-clamped";
 
 export interface RunningCosts {
   baseline: number;
   afterDowngrade: number;
+  afterCaching: number;
 }
 
 export interface SavingsByLever {
   downgrade: number;
+  caching: number;
 }
 
 export interface TopOption {
@@ -34,6 +40,7 @@ export interface LineResult {
   chosenProvider: ProviderName;
   flags: LineFlag[];
   reason: string;
+  cachingReason: string;
   baselineNote: string;
   topOptions: TopOption[];
 }
