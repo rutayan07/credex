@@ -179,6 +179,51 @@ const DEEPSEEK_BATCH_ABSENT = absent(
   "No batch API or batch discount is listed in DeepSeek's official API docs or pricing page (checked 2026-12-21).",
 );
 
+const GROQ_MODELS_URL = "https://console.groq.com/docs/models";
+const GROQ_PROMPT_CACHING_URL = "https://console.groq.com/docs/prompt-caching";
+const GROQ_BATCH_URL = "https://console.groq.com/docs/batch";
+const GROQ_LLAMA_PROMPT_GUARD_2_22M_MODEL_URL =
+  "https://console.groq.com/docs/model/meta-llama/llama-prompt-guard-2-22m";
+const GROQ_LLAMA_PROMPT_GUARD_2_86M_MODEL_URL =
+  "https://console.groq.com/docs/model/meta-llama/llama-prompt-guard-2-86m";
+
+const GROQ_PROMPT_GUARD_CACHED_INPUT_READ = absent(
+  GROQ_PROMPT_CACHING_URL,
+  "Prompt caching is currently supported only for openai/gpt-oss-20b, openai/gpt-oss-120b and openai/gpt-oss-safeguard-20b; Llama Prompt Guard 2 models are not listed. Where supported, cached input tokens receive a 50% discount with no additional fees.",
+);
+
+const GROQ_PROMPT_GUARD_CACHE_WRITE = absent(
+  GROQ_PROMPT_CACHING_URL,
+  "Prompt caching is provided at no additional cost, and is not listed as supported for Llama Prompt Guard 2 models.",
+);
+
+const GROQ_PROMPT_GUARD_CACHE_STORAGE = absent(
+  GROQ_PROMPT_CACHING_URL,
+  "Prompt caching is provided at no additional cost and cached data expires automatically in volatile memory; caching is not listed as supported for Llama Prompt Guard 2 models.",
+);
+
+const GROQ_PROMPT_GUARD_MIN_CACHEABLE_PREFIX = absent(
+  GROQ_PROMPT_CACHING_URL,
+  "Docs state minimum cacheable prompt length varies by model from 128 to 1024 tokens, but no per-model minimum is listed and prompt caching is not supported for Llama Prompt Guard 2 models.",
+);
+
+const GROQ_PROMPT_GUARD_CACHE_TTL = absent(
+  GROQ_PROMPT_CACHING_URL,
+  "Cached data automatically expires after 2 hours without use, but prompt caching is not listed as supported for Llama Prompt Guard 2 models.",
+);
+
+const GROQ_PROMPT_GUARD_BATCH_INPUT = absent(
+  GROQ_BATCH_URL,
+  "The Batch API model availability table lists openai/gpt-oss-20b, openai/gpt-oss-120b, llama-3.3-70b-versatile, llama-3.1-8b-instant, meta-llama/llama-guard-4-12b and Whisper models; Llama Prompt Guard 2 is not listed.",
+);
+
+const GROQ_PROMPT_GUARD_BATCH_OUTPUT = absent(
+  GROQ_BATCH_URL,
+  "The Batch API model availability table does not include Llama Prompt Guard 2 models.",
+);
+
+const GROQ_PROMPT_GUARD_BATCH_NOTE = `Batch API lists a 50% cost discount compared to synchronous API pricing, does not stack with prompt caching discounts, and gives no per-model batch dollar rates (${GROQ_BATCH_URL}, checked 2026-12-21); Llama Prompt Guard 2 is not in the Batch API model availability table.`;
+
 export const pricingCatalog: PricingCatalog = {
   checkedOn: CHECKED_ON,
   providers: [
@@ -631,6 +676,57 @@ export const pricingCatalog: PricingCatalog = {
           cacheTtl: DEEPSEEK_CACHE_TTL,
           batchInput: DEEPSEEK_BATCH_ABSENT,
           batchOutput: DEEPSEEK_BATCH_ABSENT,
+        },
+      ],
+    },
+    {
+      provider: "Llama on Groq",
+      models: [
+        {
+          id: "groq-llama-prompt-guard-2-22m",
+          name: "Llama Prompt Guard 2 22M",
+          contextWindow: count(
+            512,
+            GROQ_LLAMA_PROMPT_GUARD_2_22M_MODEL_URL,
+            "Preview model; model page lists context window 512 tokens and max output tokens 512.",
+          ),
+          input: price(
+            0.03,
+            GROQ_MODELS_URL,
+            "Preview model; price per 1M tokens. API model ID meta-llama/llama-prompt-guard-2-22m.",
+          ),
+          output: price(0.03, GROQ_MODELS_URL, "Preview model; price per 1M tokens."),
+          cachedInputRead: GROQ_PROMPT_GUARD_CACHED_INPUT_READ,
+          cacheWrite: GROQ_PROMPT_GUARD_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: GROQ_PROMPT_GUARD_CACHE_STORAGE,
+          minCacheablePrefixTokens: GROQ_PROMPT_GUARD_MIN_CACHEABLE_PREFIX,
+          cacheTtl: GROQ_PROMPT_GUARD_CACHE_TTL,
+          batchInput: GROQ_PROMPT_GUARD_BATCH_INPUT,
+          batchOutput: GROQ_PROMPT_GUARD_BATCH_OUTPUT,
+          batchDiscountNote: GROQ_PROMPT_GUARD_BATCH_NOTE,
+        },
+        {
+          id: "groq-llama-prompt-guard-2-86m",
+          name: "Llama Prompt Guard 2 86M",
+          contextWindow: count(
+            512,
+            GROQ_LLAMA_PROMPT_GUARD_2_86M_MODEL_URL,
+            "Preview model; model page lists context window 512 tokens and max output tokens 512.",
+          ),
+          input: price(
+            0.04,
+            GROQ_MODELS_URL,
+            "Preview model; price per 1M tokens. API model ID meta-llama/llama-prompt-guard-2-86m.",
+          ),
+          output: price(0.04, GROQ_MODELS_URL, "Preview model; price per 1M tokens."),
+          cachedInputRead: GROQ_PROMPT_GUARD_CACHED_INPUT_READ,
+          cacheWrite: GROQ_PROMPT_GUARD_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: GROQ_PROMPT_GUARD_CACHE_STORAGE,
+          minCacheablePrefixTokens: GROQ_PROMPT_GUARD_MIN_CACHEABLE_PREFIX,
+          cacheTtl: GROQ_PROMPT_GUARD_CACHE_TTL,
+          batchInput: GROQ_PROMPT_GUARD_BATCH_INPUT,
+          batchOutput: GROQ_PROMPT_GUARD_BATCH_OUTPUT,
+          batchDiscountNote: GROQ_PROMPT_GUARD_BATCH_NOTE,
         },
       ],
     },

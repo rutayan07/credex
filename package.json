@@ -8,6 +8,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check:pricing": "tsx scripts/check-pricing.ts",
     "gen:docs": "tsx scripts/gen-docs.ts"
   },
   "dependencies": {
