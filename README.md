@@ -13,3 +13,7 @@ npm run gen:docs
 ```
 
 Environment variables: none needed yet.
+
+## Generated docs
+
+`npm run gen:docs` regenerates `PRICING_SOURCES.md` and `MODEL_TIERS.md` from `src/data/pricing.ts` and `src/data/tiers.ts`. Do not edit those files by hand; update the source data and run `npm run gen:docs` again.
