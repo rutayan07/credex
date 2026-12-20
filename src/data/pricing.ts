@@ -136,6 +136,49 @@ const GEMINI_4_CACHE_TTL = text(
   GOOGLE_CACHING_URL,
 );
 
+const MISTRAL_PRICING_URL = "https://docs.mistral.ai/inference/pricing";
+const MISTRAL_PROMPT_CACHING_URL =
+  "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching";
+const MISTRAL_BATCH_URL = "https://docs.mistral.ai/inference/batch-processing";
+const MISTRAL_LARGE_4_MODEL_URL = "https://docs.mistral.ai/models/mistral-large-4-0";
+const MISTRAL_5_FLASH_MODEL_URL = "https://docs.mistral.ai/models/mistral-5-flash";
+const MISTRAL_5_NANO_MODEL_URL = "https://docs.mistral.ai/models/mistral-5-nano";
+
+const MISTRAL_CACHE_WRITE = absent(
+  MISTRAL_PRICING_URL,
+  "No separate cache-write price is listed on the pricing page or prompt-caching docs; prompt caching bills cached input tokens at the cached input rate.",
+);
+
+const MISTRAL_CACHE_STORAGE = absent(
+  MISTRAL_PRICING_URL,
+  "No separate prompt-cache storage fee is listed on the pricing page or prompt-caching docs.",
+);
+
+const MISTRAL_BATCH_DISCOUNT_NOTE = `Batch Processing runs asynchronous inference on large workloads at a stated 50% discount (${MISTRAL_BATCH_URL}, checked 2026-12-21); the official pricing page lists only Standard per-model rates, so batch input/output prices are omitted rather than derived (${MISTRAL_PRICING_URL}, checked 2026-12-21).`;
+
+const DEEPSEEK_PRICING_URL = "https://api-docs.deepseek.com/quick_start/pricing";
+const DEEPSEEK_KV_CACHE_URL = "https://api-docs.deepseek.com/guides/kv_cache";
+
+const DEEPSEEK_CACHE_WRITE = absent(
+  DEEPSEEK_PRICING_URL,
+  "No separate cache-write charge is listed. Unlike Anthropic, which bills separate cache-write rates, DeepSeek automatically persists cache prefix units to disk with each request and bills only cache-hit and cache-miss input rates.",
+);
+
+const DEEPSEEK_CACHE_STORAGE = absent(
+  DEEPSEEK_PRICING_URL,
+  "No separate cache storage fee is listed; cache is best-effort disk cache cleared automatically once no longer in use.",
+);
+
+const DEEPSEEK_CACHE_TTL = text(
+  "Cache construction takes seconds; once the cache is no longer in use it is automatically cleared, usually within a few hours to a few days. Cache hits are best-effort and not guaranteed.",
+  DEEPSEEK_KV_CACHE_URL,
+);
+
+const DEEPSEEK_BATCH_ABSENT = absent(
+  DEEPSEEK_PRICING_URL,
+  "No batch API or batch discount is listed in DeepSeek's official API docs or pricing page (checked 2026-12-21).",
+);
+
 export const pricingCatalog: PricingCatalog = {
   checkedOn: CHECKED_ON,
   providers: [
@@ -436,6 +479,158 @@ export const pricingCatalog: PricingCatalog = {
           batchOutput: price(1.25, GOOGLE_PRICING_URL),
           batchDiscountNote:
             "Batch API (50% cost reduction); pricing page lists Batch input $0.15 and output $1.25 per 1M tokens, with Batch context caching price $0.015 and storage $1.00 per 1,000,000 tokens per hour.",
+        },
+      ],
+    },
+    {
+      provider: "Mistral",
+      models: [
+        {
+          id: "mistral-large-4",
+          name: "Mistral Large 4",
+          contextWindow: count(
+            1_000_000,
+            MISTRAL_LARGE_4_MODEL_URL,
+            "Model page states context window 1M tokens and context size 1M.",
+          ),
+          input: price(
+            0.7,
+            MISTRAL_PRICING_URL,
+            "Standard rate; the pricing page notes regional inference adds 10%.",
+          ),
+          output: price(2.1, MISTRAL_PRICING_URL),
+          cachedInputRead: price(
+            0.07,
+            MISTRAL_PRICING_URL,
+            "Pricing page explicitly lists cached input at $0.07 per 1M tokens.",
+          ),
+          cacheWrite: MISTRAL_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: MISTRAL_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            64,
+            MISTRAL_PROMPT_CACHING_URL,
+            "Cache blocks contain 64 tokens; prompts with fewer than 64 tokens don't have cache hits.",
+          ),
+          batchDiscountNote: MISTRAL_BATCH_DISCOUNT_NOTE,
+        },
+        {
+          id: "mistral-5-flash",
+          name: "Mistral 5 Flash",
+          contextWindow: count(
+            1_000_000,
+            MISTRAL_5_FLASH_MODEL_URL,
+            "Model page states context window 1M tokens, max input 1M tokens and max output 256K tokens.",
+          ),
+          input: price(
+            0.21,
+            MISTRAL_PRICING_URL,
+            "Standard rate; the pricing page notes regional inference adds 10%.",
+          ),
+          output: price(0.6, MISTRAL_PRICING_URL),
+          cachedInputRead: price(
+            0.025,
+            MISTRAL_PRICING_URL,
+            "Pricing page explicitly lists cached input at $0.025 per 1M tokens.",
+          ),
+          cacheWrite: MISTRAL_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: MISTRAL_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            64,
+            MISTRAL_PROMPT_CACHING_URL,
+            "Cache blocks contain 64 tokens; prompts with fewer than 64 tokens don't have cache hits.",
+          ),
+          batchDiscountNote: MISTRAL_BATCH_DISCOUNT_NOTE,
+        },
+        {
+          id: "mistral-5-nano",
+          name: "Mistral 5 Nano",
+          contextWindow: count(
+            1_000_000,
+            MISTRAL_5_NANO_MODEL_URL,
+            "Model page states context window 1M tokens, max input 1M tokens and max output 256K tokens.",
+          ),
+          input: price(
+            0.105,
+            MISTRAL_PRICING_URL,
+            "Standard rate; the pricing page notes regional inference adds 10%.",
+          ),
+          output: price(0.3, MISTRAL_PRICING_URL),
+          cachedInputRead: price(
+            0.0125,
+            MISTRAL_PRICING_URL,
+            "Pricing page explicitly lists cached input at $0.0125 per 1M tokens.",
+          ),
+          cacheWrite: MISTRAL_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: MISTRAL_CACHE_STORAGE,
+          minCacheablePrefixTokens: count(
+            64,
+            MISTRAL_PROMPT_CACHING_URL,
+            "Cache blocks contain 64 tokens; prompts with fewer than 64 tokens don't have cache hits.",
+          ),
+          batchDiscountNote: MISTRAL_BATCH_DISCOUNT_NOTE,
+        },
+      ],
+    },
+    {
+      provider: "DeepSeek",
+      models: [
+        {
+          id: "deepseek-flash",
+          name: "deepseek-flash",
+          contextWindow: count(
+            1_000_000,
+            DEEPSEEK_PRICING_URL,
+            "Pricing page states context length 1M tokens and maximum output 384K tokens; model version DeepSeek-V4.1-Flash-1214.",
+          ),
+          input: price(
+            0.3,
+            DEEPSEEK_PRICING_URL,
+            "Peak cache-miss input rate; the pricing page states off-peak rates are half of peak rates and lists $0.15 per 1M tokens off-peak. Peak hours are 01:00-04:00 and 06:00-10:00 UTC Monday-Friday excluding Chinese public holidays; all other hours are off-peak, including weekends and Chinese public holidays in full.",
+          ),
+          output: price(
+            1.2,
+            DEEPSEEK_PRICING_URL,
+            "Peak output rate; off-peak output is listed at $0.6 per 1M tokens.",
+          ),
+          cachedInputRead: price(
+            0.006,
+            DEEPSEEK_PRICING_URL,
+            "Peak cache-hit input rate; off-peak cache-hit input is listed at $0.003 per 1M tokens.",
+          ),
+          cacheWrite: DEEPSEEK_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: DEEPSEEK_CACHE_STORAGE,
+          cacheTtl: DEEPSEEK_CACHE_TTL,
+          batchInput: DEEPSEEK_BATCH_ABSENT,
+          batchOutput: DEEPSEEK_BATCH_ABSENT,
+        },
+        {
+          id: "deepseek-v4-pro",
+          name: "deepseek-v4-pro",
+          contextWindow: count(
+            1_000_000,
+            DEEPSEEK_PRICING_URL,
+            "Pricing page states context length 1M tokens and maximum output 384K tokens; model version DeepSeek-V4-Pro-0813.",
+          ),
+          input: price(
+            1.32,
+            DEEPSEEK_PRICING_URL,
+            "Peak cache-miss input rate; the pricing page states off-peak rates are half of peak rates and lists $0.66 per 1M tokens off-peak. Peak hours are 01:00-04:00 and 06:00-10:00 UTC Monday-Friday excluding Chinese public holidays; all other hours are off-peak, including weekends and Chinese public holidays in full.",
+          ),
+          output: price(
+            3.96,
+            DEEPSEEK_PRICING_URL,
+            "Peak output rate; off-peak output is listed at $1.98 per 1M tokens.",
+          ),
+          cachedInputRead: price(
+            0.044,
+            DEEPSEEK_PRICING_URL,
+            "Peak cache-hit input rate; off-peak cache-hit input is listed at $0.022 per 1M tokens.",
+          ),
+          cacheWrite: DEEPSEEK_CACHE_WRITE,
+          cacheStoragePer1MTokenHour: DEEPSEEK_CACHE_STORAGE,
+          cacheTtl: DEEPSEEK_CACHE_TTL,
+          batchInput: DEEPSEEK_BATCH_ABSENT,
+          batchOutput: DEEPSEEK_BATCH_ABSENT,
         },
       ],
     },
