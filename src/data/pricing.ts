@@ -30,8 +30,26 @@ export interface TextFact {
   note?: string;
 }
 
+export type ModelId =
+  | "openai-gpt-6-3-astra"
+  | "openai-gpt-6-2-sol"
+  | "openai-gpt-6-luna"
+  | "anthropic-claude-fable-5-2"
+  | "anthropic-claude-sonnet-5-5"
+  | "anthropic-claude-haiku-5-5"
+  | "google-gemini-4-carbon"
+  | "google-gemini-helium"
+  | "google-gemini-3-5-flash-lite"
+  | "mistral-large-4"
+  | "mistral-5-flash"
+  | "mistral-5-nano"
+  | "deepseek-flash"
+  | "deepseek-v4-pro"
+  | "groq-llama-prompt-guard-2-22m"
+  | "groq-llama-prompt-guard-2-86m";
+
 export interface ModelEntry {
-  id: string; // stable slug the engine and zod enum use, e.g. "openai-gpt-5"
+  id: ModelId; // stable slug the engine and zod enum use, e.g. "openai-gpt-5"
   name: string; // the model name exactly as the provider's page states it
   contextWindow: CountFact;
   input: Price;
