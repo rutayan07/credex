@@ -27,7 +27,8 @@ function makeLine(overrides: Partial<WorkloadLine> = {}): WorkloadLine {
     requestsPerMonth: 100_000,
     avgInputTokens: 1_000,
     avgOutputTokens: 500,
-    taskType: "chat",
+    // Zero routing share isolates the caching lever.
+    taskType: "agentic-multi-step",
     qualityRequirement: "good-enough-is-fine",
     repeatedPrefixShare: 0.6,
     batchableShare: 0,

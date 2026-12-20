@@ -11,7 +11,8 @@ function makeLine(overrides: Partial<WorkloadLine> = {}): WorkloadLine {
     requestsPerMonth: 100_000,
     avgInputTokens: 1_000,
     avgOutputTokens: 500,
-    taskType: "chat",
+    // Zero routing share isolates the downgrade and baseline levers.
+    taskType: "agentic-multi-step",
     qualityRequirement: "good-enough-is-fine",
     repeatedPrefixShare: 0,
     batchableShare: 0,

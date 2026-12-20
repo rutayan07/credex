@@ -18,7 +18,11 @@ import {
   type Tier,
 } from "../../data/tiers";
 import type { WorkloadLine } from "../workload/types";
-import { CACHE_HIT_RATE, CACHE_RETENTION_HOURS } from "./constants";
+import {
+  CACHE_HIT_RATE,
+  CACHE_RETENTION_HOURS,
+  ROUTING_SHARE,
+} from "./constants";
 import type {
   BatchPricingRule,
   EngineResult,
@@ -71,6 +75,23 @@ interface BatchOutcome {
   batchReason: string;
   batchPricingRule: BatchPricingRule;
   flags: LineFlag[];
+}
+
+interface RoutingOutcome {
+  afterRouting: number;
+  routingSaving: number;
+  routedModelId: ModelId | null;
+  routedProvider: ProviderName | null;
+  routedShare: number;
+  primaryShare: number;
+  routingReason: string;
+  flags: LineFlag[];
+}
+
+interface Tier3Candidate {
+  provider: ProviderName;
+  model: ModelEntry;
+  afterBatch: number;
 }
 
 function tierFor(modelId: string, taskType: TaskType): Tier {
@@ -289,6 +310,123 @@ function applyBatch(
   };
 }
 
+function costAfterCachingAndBatch(
+  line: WorkloadLine,
+  model: ModelEntry,
+): number {
+  const list = listCost(line, model);
+  const caching = applyCaching(line, model, list);
+  const batch = applyBatch(line, model, caching.afterCaching);
+  return batch.afterBatch;
+}
+
+function cheapestTier3Candidate(
+  line: WorkloadLine,
+  catalog: PricingCatalog,
+): Tier3Candidate | undefined {
+  let best: Tier3Candidate | undefined;
+
+  for (const provider of catalog.providers) {
+    for (const model of provider.models) {
+      const tier = tierFor(model.id, line.taskType);
+      if (tier !== 3) continue;
+      const candidate: Tier3Candidate = {
+        provider: provider.provider,
+        model,
+        afterBatch: costAfterCachingAndBatch(line, model),
+      };
+      if (
+        best === undefined ||
+        candidate.afterBatch < best.afterBatch ||
+        (candidate.afterBatch === best.afterBatch &&
+          compareStrings(candidate.model.id, best.model.id) < 0)
+      ) {
+        best = candidate;
+      }
+    }
+  }
+
+  return best;
+}
+
+function applyRouting(
+  line: WorkloadLine,
+  chosenModel: ModelEntry,
+  chosenTier: Tier,
+  afterBatch: number,
+  catalog: PricingCatalog,
+): RoutingOutcome {
+  const skip = (
+    flag: LineFlag,
+    routingReason: string,
+  ): RoutingOutcome => ({
+    afterRouting: afterBatch,
+    routingSaving: 0,
+    routedModelId: null,
+    routedProvider: null,
+    routedShare: 0,
+    primaryShare: 1,
+    routingReason,
+    flags: [flag],
+  });
+
+  if (chosenTier === 3) {
+    return skip(
+      "routing-already-tier3",
+      `${chosenModel.name} is already a tier-3 model for ${line.taskType}, so routing was not applied.`,
+    );
+  }
+
+  const configuredShare = ROUTING_SHARE[line.taskType];
+  if (configuredShare <= 0) {
+    return skip(
+      "routing-share-zero",
+      `The routing share for ${line.taskType} is 0%, so routing was not applied.`,
+    );
+  }
+
+  if (line.qualityRequirement === "must-stay-frontier") {
+    return skip(
+      "routing-tier3-not-allowed",
+      `${chosenModel.name} must stay frontier for this line, so no share was routed to tier 3.`,
+    );
+  }
+
+  const tier3 = cheapestTier3Candidate(line, catalog);
+  if (tier3 === undefined) {
+    return skip(
+      "routing-no-tier3-model",
+      `No tier-3 model is placed as suitable for ${line.taskType}, so routing was not applied.`,
+    );
+  }
+
+  const routedShare = configuredShare;
+  const primaryShare = 1 - routedShare;
+  // Split: `primaryShare` of requests stay on the step-1 model at its after-batch
+  // cost, while `routedShare` move to the cheapest eligible tier-3 model priced
+  // through its own caching and batch levers; the two slices are summed.
+  const routedCost =
+    afterBatch * primaryShare + tier3.afterBatch * routedShare;
+
+  if (routedCost >= afterBatch) {
+    return skip(
+      "routing-not-cheaper",
+      `Routing ${Math.round(routedShare * 100)}% to ${tier3.model.name} would not be cheaper than keeping all requests on ${chosenModel.name}, so r was set to 0 and routing was skipped.`,
+    );
+  }
+
+  return {
+    afterRouting: routedCost,
+    routingSaving: afterBatch - routedCost,
+    routedModelId: tier3.model.id as ModelId,
+    routedProvider: tier3.provider,
+    routedShare,
+    primaryShare,
+    routingReason: `Routed ${Math.round(routedShare * 100)}% of requests to tier-3 ${tier3.model.name} and kept ${Math.round(primaryShare * 100)}% on ${chosenModel.name}; both sides include their own caching and batch pricing.`,
+    flags: ["routing-applied"],
+  };
+}
+
 export function calculateLine(
   line: WorkloadLine,
   catalog: PricingCatalog,
@@ -332,6 +470,15 @@ export function calculateLine(
   const batch = applyBatch(line, chosenModel, afterCaching);
   const afterBatch = batch.afterBatch;
   flags.push(...batch.flags);
+  const routing = applyRouting(
+    line,
+    chosenModel,
+    tierFor(chosenModel.id, line.taskType),
+    afterBatch,
+    catalog,
+  );
+  const afterRouting = routing.afterRouting;
+  flags.push(...routing.flags);
   const chosenModelId = chosenModel.id as ModelId;
 
   const topOptions: TopOption[] = eligible
@@ -354,13 +501,15 @@ export function calculateLine(
       afterDowngrade,
       afterCaching,
       afterBatch,
+      afterRouting,
     },
     savingsByLever: {
       downgrade: downgradeSaving,
       caching: caching.cachingSaving,
       batch: batch.batchSaving,
+      routing: routing.routingSaving,
     },
-    finalCost: afterBatch,
+    finalCost: afterRouting,
     chosenModelId,
     chosenProvider,
     flags,
@@ -368,6 +517,11 @@ export function calculateLine(
     cachingReason: caching.cachingReason,
     batchPricingRule: batch.batchPricingRule,
     batchReason: batch.batchReason,
+    routedModelId: routing.routedModelId,
+    routedProvider: routing.routedProvider,
+    routedShare: routing.routedShare,
+    primaryShare: routing.primaryShare,
+    routingReason: routing.routingReason,
     baselineNote: BASELINE_ASSUMPTION_NOTE,
     topOptions,
   };
@@ -391,10 +545,15 @@ export function calculate(
     (sum, line) => sum + line.runningCosts.afterBatch,
     0,
   );
+  const afterRouting = lineResults.reduce(
+    (sum, line) => sum + line.runningCosts.afterRouting,
+    0,
+  );
   const downgradeSaving = baseline - afterDowngrade;
   const cachingSaving = afterDowngrade - afterCaching;
   const batchSaving = afterCaching - afterBatch;
-  const totalSavings = baseline - afterBatch;
+  const routingSaving = afterBatch - afterRouting;
+  const totalSavings = baseline - afterRouting;
 
   return {
     lines: lineResults,
@@ -405,14 +564,16 @@ export function calculate(
         afterDowngrade,
         afterCaching,
         afterBatch,
+        afterRouting,
       },
       savingsByLever: {
         downgrade: downgradeSaving,
         caching: cachingSaving,
         batch: batchSaving,
+        routing: routingSaving,
       },
       totalSavings,
-      finalCost: afterBatch,
+      finalCost: afterRouting,
     },
   };
 }

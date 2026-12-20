@@ -14,7 +14,13 @@ export type LineFlag =
   | "batch-not-offered"
   | "batch-no-batchable-share"
   | "batch-not-cheaper"
-  | "batch-saving-clamped";
+  | "batch-saving-clamped"
+  | "routing-applied"
+  | "routing-share-zero"
+  | "routing-tier3-not-allowed"
+  | "routing-no-tier3-model"
+  | "routing-already-tier3"
+  | "routing-not-cheaper";
 
 export type BatchPricingRule =
   | "batch-not-offered"
@@ -27,12 +33,14 @@ export interface RunningCosts {
   afterDowngrade: number;
   afterCaching: number;
   afterBatch: number;
+  afterRouting: number;
 }
 
 export interface SavingsByLever {
   downgrade: number;
   caching: number;
   batch: number;
+  routing: number;
 }
 
 export interface TopOption {
@@ -56,6 +64,11 @@ export interface LineResult {
   cachingReason: string;
   batchPricingRule: BatchPricingRule;
   batchReason: string;
+  routedModelId: ModelId | null;
+  routedProvider: ProviderName | null;
+  routedShare: number;
+  primaryShare: number;
+  routingReason: string;
   baselineNote: string;
   topOptions: TopOption[];
 }
