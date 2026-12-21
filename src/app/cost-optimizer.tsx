@@ -9,7 +9,9 @@ import {
   qualityRequirementLabel,
   taskTypeLabel,
 } from "../lib/workload/format";
+import { modelDisplayName } from "../lib/display";
 import type { WorkloadLine } from "../lib/workload/types";
+import { ResultsView } from "./results-view";
 import { WorkloadForm } from "./workload-form";
 
 type FlowStep = "editing" | "reviewing" | "results";
@@ -18,17 +20,6 @@ type FlowState =
   | { step: "editing" }
   | { step: "reviewing"; lines: WorkloadLine[] }
   | { step: "results"; lines: WorkloadLine[]; result: EngineResult };
-
-const modelNamesById = new Map<string, string>();
-for (const provider of pricingCatalog.providers) {
-  for (const model of provider.models) {
-    modelNamesById.set(model.id, model.name);
-  }
-}
-
-function modelName(modelId: string): string {
-  return modelNamesById.get(modelId) ?? modelId;
-}
 
 const BUTTON_FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-300";
@@ -78,7 +69,7 @@ function ReviewStep({ lines, headingRef, onConfirm, onBack }: ReviewStepProps) {
                 Model
               </dt>
               <dd className="text-slate-900 dark:text-slate-100">
-                {modelName(line.modelId)}
+                {modelDisplayName(line.modelId)}
               </dd>
 
               <dt className="font-medium text-slate-700 dark:text-slate-300">
@@ -154,41 +145,6 @@ function ReviewStep({ lines, headingRef, onConfirm, onBack }: ReviewStepProps) {
   );
 }
 
-interface ResultsStepProps {
-  result: EngineResult;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-  onEdit: () => void;
-}
-
-function ResultsStep({ result, headingRef, onEdit }: ResultsStepProps) {
-  return (
-    <section
-      aria-labelledby="results-heading"
-      className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60 sm:p-6"
-    >
-      <h2
-        id="results-heading"
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-xl font-semibold text-slate-900 dark:text-slate-100"
-      >
-        Results
-      </h2>
-      <p className="mt-3 text-base text-slate-800 dark:text-slate-200">
-        {result.totals.summary}
-      </p>
-      <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
-        Editing the workload returns to the form and clears this result.
-      </p>
-      <div className="mt-6">
-        <button type="button" onClick={onEdit} className={SECONDARY_BUTTON}>
-          Edit workload
-        </button>
-      </div>
-    </section>
-  );
-}
-
 export function CostOptimizer() {
   const [flow, setFlow] = useState<FlowState>({ step: "editing" });
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -257,7 +213,7 @@ export function CostOptimizer() {
       ) : null}
 
       {flow.step === "results" ? (
-        <ResultsStep
+        <ResultsView
           result={flow.result}
           headingRef={resultsHeadingRef}
           onEdit={handleEditFromResults}

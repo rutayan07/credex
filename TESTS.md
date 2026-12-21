@@ -62,6 +62,12 @@ Covers the contracted data integrity rules: every price and capability fact has 
 
 Run it with `npm run test -- tests/data/integrity.test.ts`.
 
+## `tests/results/results-view.test.ts`
+
+Covers the results view: money is rounded to two decimals with thousands separators and percents to whole numbers only at display time, engine results are not mutated, the worked-example engine output renders the hand-checked per-lever running costs, savings, totals and top options with the recommendation clearly marked, zero-savings lines say so in words, table headers are semantic, headings and notes are present in order.
+
+Run it with `npm run test -- tests/results/results-view.test.ts`.
+
 ## `tests/guard/no-forbidden-imports.test.ts`
 
 Covers offline guardrails: engine and data modules import no LLM SDK or network module and call no `fetch`, neither `src` nor `.env.example` introduces the public client prefix, and tracked files contain no secret-like key patterns.
