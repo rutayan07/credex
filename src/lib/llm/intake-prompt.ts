@@ -237,15 +237,21 @@ export function toGeminiSchema(node: unknown): SchemaNode {
       continue;
     }
 
-    if (key === "enum" && Array.isArray(value) && value.includes(null)) {
-      result.enum = value
-        .filter((entry) => entry !== null)
-        .map((entry) => String(entry));
-      result.nullable = true;
+    if (key === "enum" && Array.isArray(value)) {
+      const members = value.filter((entry) => entry !== null).map(String);
+      result.enum = members;
+      // Gemini needs a type on every node, including an enum-only one, and it
+      // cannot express null inside an enum, so nullability moves to the flag.
+      if (!("type" in result)) result.type = "STRING";
+      if (value.length !== members.length) result.nullable = true;
       continue;
     }
 
     result[key] = value;
+  }
+
+  if (!("type" in result) && "enum" in result) {
+    result.type = "STRING";
   }
 
   return result;

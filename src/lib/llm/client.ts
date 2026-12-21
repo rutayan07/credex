@@ -66,7 +66,10 @@ async function postJson(
   }
 
   if (!response.ok) {
-    // The provider's body is never surfaced: it can echo request content.
+    // The provider's body is never surfaced: it can echo request content. The
+    // status goes to the server log so a misconfigured schema or model id is
+    // diagnosable without putting provider output in front of the user.
+    console.error("intake provider rejected the call", response.status);
     throw new IntakeClientError(
       "provider-error",
       `The model provider returned HTTP ${response.status}.`,
