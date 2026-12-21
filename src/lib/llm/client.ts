@@ -66,10 +66,24 @@ async function postJson(
   }
 
   if (!response.ok) {
-    // The provider's body is never surfaced: it can echo request content. The
-    // status goes to the server log so a misconfigured schema or model id is
-    // diagnosable without putting provider output in front of the user.
-    console.error("intake provider rejected the call", response.status);
+    // The provider's body is never surfaced to the user: it can echo request
+    // content. The status and the provider's own error code go to the server
+    // log, because a 400 from a schema mistake and a 400 from a bad key are
+    // otherwise indistinguishable from the outside.
+    let detail = "";
+    try {
+      const body = (await response.json()) as {
+        error?: { status?: string; message?: string; code?: number };
+      };
+      const status = body.error?.status ?? "";
+      const message = (body.error?.message ?? "").slice(0, 200);
+      detail = ` ${status} ${message}`.trimEnd();
+    } catch {
+      detail = "";
+    }
+    console.error(
+      `intake provider rejected the call ${response.status}${detail ? `:${detail}` : ""}`,
+    );
     throw new IntakeClientError(
       "provider-error",
       `The model provider returned HTTP ${response.status}.`,
