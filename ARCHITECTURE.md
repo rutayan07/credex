@@ -2,9 +2,9 @@
 
 ## Scope of this build
 
-The repository contains one route (`/`) and no server code. The workload form, the review step, the cost engine and the results view all run in the browser, and the pricing catalog ships with the bundle as typed TypeScript modules. There is no API route, no database, no email provider, no share URL and no LLM call anywhere in the tree. A guard test (`tests/guard/no-forbidden-imports.test.ts`) fails the build if `src/lib/engine` or `src/data` ever imports an LLM SDK or network module, or calls `fetch`.
+The repository has two routes. `/` is the calculator: the workload form, the review step, the cost engine and the results view all run in the browser, and the pricing catalog ships with the bundle as typed TypeScript modules. `/api/intake` is the only server code: it takes a plain-English description, makes one model call, validates the reply and hands back workload lines for the form to review. The cost engine never runs on the server and never touches the network; a guard test (`tests/guard/no-forbidden-imports.test.ts`) fails the build if `src/lib/engine` or `src/data` ever imports an LLM SDK or network module, or calls `fetch`.
 
-So the plain-English intake (feature 2), lead capture (feature 5) and the shareable report URL (feature 6) are designed but not built. This document separates what runs from what is planned, because the difference matters for anyone reading the code.
+The intake is built but switched off by default: with no provider key set, the page renders the manual form and nothing else. Setting `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `IP_HASH_SALT` turns it on. Lead capture (feature 5) and the shareable report URL (feature 6) are still designed only. This document separates what runs from what is planned, because the difference matters for anyone reading the code.
 
 ## System diagram
 
@@ -50,24 +50,36 @@ flowchart TD
 5. `calculate()` runs the levers in a fixed order per line: downgrade to the cheapest quality-eligible model, then caching on that model, then batch on the batchable share, then routing to the cheapest tier-3 model, then the 20% committed-capacity assumption. Each step returns a running cost and a one-sentence reason, so per-lever savings are differences between consecutive running costs and cannot be double counted.
 6. `results-view.tsx` renders headline totals, a lever table across lines, a per-line table of every running cost and saving, per-line reasons and flags, and the top three eligible options per line. Money is formatted only at this boundary; the engine keeps full precision.
 
-## Data flow, as intended
+## Data flow of the intake
 
-The textarea posts the description to a serverless function. The function makes one model call with a JSON schema and a hard timeout, validates the reply against the same `workloadSchema` the form already uses, maps `null` fields to form defaults and marks them `inferred`, then returns lines to the form. The user reviews and edits exactly as they do now, and the same deterministic engine produces the report. Any failure (timeout, invalid JSON, schema mismatch, spend cap) returns an error and the manual form, which is the path that exists today.
+The textarea in `intake-box.tsx` posts the description to `POST /api/intake`. The route checks the length (20 to 2,000 characters), hashes the caller's address with `IP_HASH_SALT` and counts it against a one-hour window, reserves one request's estimated cost against the day's budget, then makes one model call with a JSON schema and an 8 second timeout. The reply is parsed, validated against the zod contract in `src/lib/llm/validate.ts`, mapped onto `WorkloadLine` with a per-field provenance, and run through the same `workloadSchema` the manual form uses as the final gate. `null` numbers take the form default and are marked `inferred`. The user reviews and edits exactly as they do now, and the same deterministic engine produces the report.
+
+Every failure releases the budget reservation and returns a plain sentence with a machine reason: `disabled`, `rate-limited`, `cap-reached`, `timeout`, `invalid-output` or `provider-error`. The form below is untouched in all of them, which is the whole point of the fallback: a broken model call costs the user nothing but a sentence.
 
 ## Why this stack
 
-- **Next.js App Router.** The intake has to call an LLM from a server, because a key in the client bundle is a leak. One deploy can hold the page and the future `/api/intake` route, and the app deploys to Vercel without extra infrastructure. Today it also gives a static page that needs no runtime at all.
+- **Next.js App Router.** The intake has to call an LLM from a server, because a key in the client bundle is a leak. One deploy holds the page and the `/api/intake` route, and the app deploys to Vercel without extra infrastructure. The route is rendered on demand (`export const instant = false`) because the intake flag is read per request rather than baked in at build time.
 - **TypeScript.** The engine is arithmetic over a catalog. The `ModelId` and `ProviderName` unions make an unknown model a compile error rather than a runtime surprise, and the provider/model ownership check in the schema depends on those types.
-- **zod.** One contract validates the form, the persisted payload and (later) the model's JSON. Writing a second schema for the LLM path would let the two drift.
+- **zod.** One contract validates the form, the persisted payload and the model's JSON. The intake adds a second schema for the provider reply, but its output still has to pass `workloadSchema`, so the two cannot drift into disagreeing about what a valid line is.
 - **Vitest.** The engine is pure functions, so tests need no DOM, no network and no clock.
 - **Tailwind, no component library.** Layout and focus styles are visible in the markup, and there is no third-party component to audit for accessibility.
 - **Pricing as data modules, docs generated from them.** `PRICING_SOURCES.md` and `MODEL_TIERS.md` are produced by `npm run gen:docs`, and an integrity test fails if the committed docs differ from the generator output. A price and its source URL cannot separate.
 
 ## How LLM cost and latency are bounded
 
-Today: no LLM is called, so cost is zero and the report has no network latency at all after page load. The engine is synchronous arithmetic over 16 models, run once per report on the client.
+The calculator itself calls no LLM: cost is zero and the report has no network latency at all after page load. The engine is synchronous arithmetic over 16 models, run once per report on the client.
 
-Designed for the intake, none of which is built yet: one call per report, a single small model, `max_output_tokens` capped, JSON schema output so a malformed reply is rejected rather than parsed loosely, an 8 second timeout, one schema-repair retry at most, an input length cap, per-IP rate limiting, and a hard daily spend cap that disables the endpoint for the rest of the day and sends everyone to the manual form. Latency sits on the review step, before any number is shown, so a slow or failed call never blocks a report the user could have typed by hand.
+The intake is bounded on seven axes, all enforced in code rather than by prompt wording:
+
+- **One call per intake**, to one small model (`LLM_MODEL`, default `gemini-3.5-flash-lite`), at temperature 0.
+- **Output capped** at 1,200 tokens, with JSON schema output so a malformed reply is rejected rather than parsed loosely.
+- **An 8 second timeout** through `AbortSignal.timeout`.
+- **Input capped** at 2,000 characters.
+- **Per-IP limit** of 10 an hour, keyed by a salted hash plus the window index, so no address is ever stored.
+- **A daily spend cap** (`LLM_DAILY_USD_CAP`) and request cap (`LLM_DAILY_REQUEST_CAP`) reserved atomically in Postgres before the call, and released if the call fails.
+- **Fail closed everywhere.** A missing key, a missing database, a database error or an unreadable cap all deny rather than open.
+
+Latency sits before any number is shown, on the intake step, so a slow or failed call never blocks a report the user could have typed by hand. No schema-repair retry is implemented: a second call doubles the cost of the worst case, and the review step already makes a retry cheap for the user (press the button again).
 
 ## What changes at 10,000 reports a day
 
@@ -82,6 +94,7 @@ Ten thousand reports is about 0.12 per second averaged over a day, with launch t
 ## Known gaps
 
 - The results page shows lever contributions as a table, not the chart the brief asks for.
-- No deployment URL exists in the repository, so the Lighthouse targets are unverified.
-- Three of the six required MVP features (intake, lead capture, share URL) are not implemented.
+- The intake prompt has never been run against a real model: no key was available while it was written, so its accuracy, latency and cost per intake are unmeasured. `PROMPTS.md` says the same.
+- Two of the six required MVP features (lead capture, the shareable report URL) are not implemented.
+- The spend cap and per-IP limiter are written against Postgres functions that have not been run on a live database, because no Supabase project was provisioned while they were written.
 - `src/lib/engine/index.ts` is a single 734-line module; splitting it per lever would make the tests easier to read.

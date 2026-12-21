@@ -1,14 +1,14 @@
 # Prompts
 
-## Status: designed, not built, not run
+## Status: built, never run against a model
 
-The plain-English intake does not exist in this repository. There is no `/api/intake` route, no provider SDK, no API key, and no code path that makes a network call. `tests/guard/no-forbidden-imports.test.ts` enforces that: it fails if `src/lib/engine` or `src/data` import an LLM SDK or network module, or call `fetch`.
+The intake is implemented: `POST /api/intake`, the prompt and schema in `src/lib/llm/intake-prompt.ts`, the provider client in `src/lib/llm/client.ts`, the mapping and gate in `src/lib/llm/validate.ts`, the spend guard in `src/lib/llm/budget.ts` and `db/schema.sql`, and the review UI in `src/app/intake-box.tsx`. The engine and data modules still contain no network call, and `tests/guard/no-forbidden-imports.test.ts` still fails the build if one appears.
 
-So nothing on this page has been executed. There are no transcripts, no measured token counts, no latency figures and no accuracy numbers in this file, because producing any of them would mean the prompt had run. What follows is the prompt and output contract I intend to implement, why it is shaped that way, and what I expect to break first.
+No key was available while this was written, so the prompt has never been sent to a real model. There are still no transcripts, measured token counts, latency figures or accuracy numbers in this file, because producing any of them would mean the prompt had run. The tests cover everything that can be checked offline: the mapping, the provenance, the schema gate and the budget boundary.
 
-## Where it will sit
+## Where it sits
 
-A serverless function, `POST /api/intake`, body `{ "description": string }` capped at 2,000 characters. The key stays server-side; nothing is prefixed for the client bundle. The function makes one call, validates the reply, and returns either lines for the form or an error that sends the user to the manual form.
+A serverless function, `POST /api/intake`, body `{ "description": string }` capped at 2,000 characters. The key stays server-side; nothing is prefixed for the client bundle, and `grep -r "AIza\|GEMINI" .next/static` on a production build finds nothing. The function makes one call, validates the reply, and returns either lines for the form or an error that sends the user to the manual form.
 
 ## System prompt
 
@@ -117,7 +117,7 @@ Rules:
 4. Run the result through `workloadSchema` in `src/lib/workload/schema.ts`, which already enforces the same ranges the form uses (`LIMITS` in `src/lib/workload/constants.ts`: 1 to 100,000,000 requests, 1 to 2,000,000 tokens, shares 0 to 1, at most 10 lines) plus one rule the model cannot be trusted with: the model id must belong to the selected provider.
 5. Only then prefill the form. The user edits and confirms; `calculate()` still runs only on confirm.
 
-One repair attempt is allowed. The second call sends the schema issues back with the original description and asks for a corrected object; if that also fails, the user gets the manual form with a plain message.
+No repair attempt is implemented. A second call doubles the cost of the worst case, and the user can press the button again for free, so the route fails closed with `invalid-output` and leaves the manual form in place. That is a deliberate departure from the design above, made while writing the route.
 
 ## Why it is written this way
 
@@ -139,4 +139,4 @@ One repair attempt is allowed. The second call sends the schema issues back with
 
 ## What I did not do
 
-No prompt has been run against a real model, so there is no evidence about its accuracy, latency or cost per intake. Any number in this file would be invented.
+No prompt has been run against a real model, so there is no evidence about its accuracy, latency or cost per intake. Any number in this file would be invented. The two things that can be checked offline are checked: the reply cannot produce a model the engine does not price, because the catalog is an enum in the schema and a schema failure is not a crash; and a provider/model mismatch is rejected by `workloadSchema` after mapping, not trusted from the reply.

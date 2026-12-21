@@ -73,3 +73,21 @@ Run it with `npm run test -- tests/results/results-view.test.ts`.
 Covers offline guardrails: engine and data modules import no LLM SDK or network module and call no `fetch`, neither `src` nor `.env.example` introduces the public client prefix, and tracked files contain no secret-like key patterns.
 
 Run it with `npm run test -- tests/guard/no-forbidden-imports.test.ts`.
+
+## `tests/intake/validate.test.ts`
+
+Covers the intake mapping layer, which is pure and offline: a valid model reply maps to workload lines with its provenance preserved, a stated period converts to a monthly figure, a null number takes the form default and is marked `inferred`, a model id outside the catalog is rejected, requests above the engine's monthly ceiling are rejected, an unknown task type is rejected, a provider and model from different vendors are rejected, more than ten lines is rejected, an empty `lines` array is accepted with its question carried as an assumption, and a reply that is not an object with `lines` is rejected.
+
+Run it with `npm run test -- tests/intake/validate.test.ts`.
+
+## `tests/intake/budget.test.ts`
+
+Covers the spend guard, which is pure and env-free: a request that lands exactly on the daily cap is allowed, one cent past it is denied, the daily request cap denies at the boundary and allows the last request under it, a missing or non-finite cap denies rather than opening, a zero cap denies, and the cap readers fall back to their documented defaults when the environment is empty or malformed.
+
+Run it with `npm run test -- tests/intake/budget.test.ts`.
+
+## `tests/workload/inferred-chips.test.ts`
+
+Covers the review affordance for AI-filled values: the word `inferred` renders beside exactly the fields whose provenance is `inferred` and no others, the chip id is wired into the input's `aria-describedby` so a screen reader hears it, flipping one field to the user's own value removes that one chip and leaves the rest, and a line with no inferred fields renders no chip at all.
+
+Run it with `npm run test -- tests/workload/inferred-chips.test.ts`.
