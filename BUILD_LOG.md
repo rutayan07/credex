@@ -1,71 +1,123 @@
 ## Day 1 — 2026-12-15
+
 **Hours worked:** 3
+
 **Shipped today:** Scaffolded the Next.js App Router + TypeScript + Tailwind app with zod, vitest and tsx, exact npm scripts, agent rules, README, environment example, CI workflow and this build log. Added pricing types, source helpers and sourced OpenAI pricing for GPT-6.3 Astra, GPT-6.2 Sol and GPT-6 Luna. Added sourced Anthropic pricing for Claude Fable 5.2, Claude Sonnet 5.5 and Claude Haiku 5.5, plus Google (Gemini) pricing for Gemini Carbon, Gemini Helium and Gemini 3.5 Flash-Lite.
+
 **Learned:** create-next-app@latest generated its own AGENTS.md and README.md, and next dev regenerated AGENTS.md; those generated files did not match this slice's docs. Anthropic lists 512-token minimum cacheable prefixes for the current lineup, while Google's Gemini 4 models use implicit caching only and bill explicit cache storage on Gemini 3.5 Flash-Lite at $1.00 per 1,000,000 tokens per hour.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Add sourced Mistral, DeepSeek and Llama on Groq pricing, plus scripts/check-pricing.ts and npm run check:pricing.
 
 ## Day 2 — 2026-12-16
+
 **Hours worked:** 2
+
 **Shipped today:** Added sourced Mistral pricing for Mistral Large 4, Mistral 5 Flash and Mistral 5 Nano, plus DeepSeek pricing for deepseek-flash and deepseek-v4-pro. Added sourced Llama on Groq pricing for the publicly priced Llama Prompt Guard 2 22M and 86M preview models, plus scripts/check-pricing.ts and npm run check:pricing to verify provider coverage, required facts, date validity and official-domain source URLs.
+
 **Learned:** Mistral lists cached input rates per model and no separate cache-write or storage fee in its prompt-caching docs, while its batch docs state only a 50% discount with no per-model batch dollar rates. DeepSeek's pricing page lists two text models with explicit peak and off-peak rates, and its context caching persists prefixes automatically to disk with no separate cache-write charge listed, unlike Anthropic's billed cache writes. Groq's linked pricing page (https://groq.com/pricing) redirects to its homepage, and its models page lists the remaining production Llama models (Llama 3.3 70B and Llama 3.1 8B) as Enterprise Contact Sales while Llama 4 Scout/Maverick and Llama Guard 4 are retired, leaving Llama Prompt Guard 2 22M and 86M as the only publicly priced Llama models; Groq prompt caching supports only GPT-OSS models and its Batch API lists a 50% discount with no per-model dollar rates.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Add src/data/tiers.ts with the 96 placements and meetsRequirement, generate PRICING_SOURCES.md and MODEL_TIERS.md with scripts/gen-docs.ts, and document gen:docs in README.
 
 ## Day 3 — 2026-12-17
+
 **Hours worked:** 2
+
 **Shipped today:** Added src/data/tiers.ts with quality-tier placements for all 16 catalog models across six task types (96 placements: 79 sourced from 23 distinct URLs, 17 judgment-based) plus meetsRequirement, tightened pricing model ids to an exported ModelId union, and added unit tests for tier coverage and requirement thresholds. Added scripts/gen-docs.ts to generate PRICING_SOURCES.md and MODEL_TIERS.md deterministically from the pricing and tier data files, and documented gen:docs in README.
+
 **Learned:** Quality tiers are task-specific where benchmark evidence diverges from lineup position: GPT-6.2 Sol and Claude Sonnet 5.5 reach frontier coding (and Sonnet 5.5 agentic work), while Claude Haiku 5.5 is a capable-mid fit for its official classification/extraction role and Llama Prompt Guard 2 models are label-only 512-token classifiers usable only for narrow classification and unsuitable for generative tasks. Official announcements and model pages establish general capability bands, while independent leaderboard pages and system cards supply task-specific coding, agentic, knowledge and long-context evidence; placements lacking task-specific evidence are recorded as judgments. Sorting providers, models by id, task types and placements gives byte-identical generated docs across runs, and the generator reads checkedOn dates from the data rather than the clock.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Add the deterministic cost engine core with baseline list-price math and the downgrade, caching and batch levers with their tests.
 
 ## Day 4 — 2026-12-18
+
 **Hours worked:** 3
+
 **Shipped today:** Added the deterministic cost engine core with baseline list-price math and the downgrade lever over quality-eligible models, plus fixture-catalog engine tests. Added the caching lever on the downgrade-chosen model with named hit-rate and retention assumptions, storage-fee billing where recorded, non-negative clamped savings, one-line caching reasons and engine caching tests. Added the batch lever for the batchable share only, using recorded batch input/output prices, a non-stacking cheaper-of-batch-or-caching rule with per-line rule recording, clamped non-negative savings, templated reasons and batch engine tests.
+
 **Learned:** Caching bills hit prefix tokens at the chosen model's cache-read rate, prefix misses at its cache-write rate when listed or normal input otherwise, non-prefix input and output unchanged, and storage per recorded token-hour; a 70% steady-state hit rate and a 1-hour retention period keep those assumptions explicit. Batch pricing applies recorded batch input/output rates only to the batchable request share, and absent documented stacking the engine compares batch-only against the step-2 price and takes the cheaper path so no request is re-priced twice.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Add the routing and committed-capacity levers, per-line running costs, top-three options and totals, complete the test suite, split the doc generator into a pure builder module, and add TESTS.md.
 
 ## Day 5 — 2026-12-19
+
 **Hours worked:** 3
+
 **Shipped today:** Added the routing lever with named per-task routing shares, split pricing through the routed model's own caching and batch steps, skip flags, line-level split/reason fields and routing engine tests. Finished the engine with the last committed-capacity lever, completed per-line running costs, non-negative lever savings, templated reasons, top-three options with their own lever-adjusted costs and trade-offs, and totals for current/optimised monthly cost, monthly and annual savings, savings with and without committed capacity, plus worked-example and totals tests. Completed the test suite with workload schema tests, catalog and tier integrity checks, offline guard scans, split the doc generator into a pure builder module so tests can compare committed docs without writing files, and added TESTS.md documenting every test file and how to run it.
+
 **Learned:** Routing splits each line by a task-specific share to the cheapest suitable tier-3 model, pricing that routed slice through its own caching and batch steps and skipping when routing is unsafe, unavailable or not cheaper. Committed capacity is a Meterline pricing assumption rather than a provider price, so the engine applies a flat 20% discount last, reports its saving separately from the earlier levers and surfaces zero savings explicitly when no lever reduces a zero-cost line; top-three options are each priced through the same lever chain so alternative trade-offs are comparable. Splitting the doc generator into a pure builder module lets integrity tests compare committed PRICING_SOURCES.md and MODEL_TIERS.md against generated strings without touching files; guard scans read tracked files through git, check engine/data imports and fetch calls, reject the public client prefix in src and .env.example, and run secret-like pattern checks while avoiding false positives on words such as task-specific.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Add workload types, LIMITS, a default chat line and zod schemas with parseResult; build src/app/workload-form.tsx with persistence; and add the editing -> reviewing -> results flow in src/app/cost-optimizer.tsx.
 
 ## Day 6 — 2026-12-20
+
 **Hours worked:** 3
+
 **Shipped today:** Built the accessible workload intake form under src/app/workload-form.tsx: catalog-driven provider/model selects (changing provider resets to the provider's first model), per-line add/remove capped at MAX_WORKLOAD_LINES, numeric and percentage fields with shares stored 0-1 and shown as percent, the exact quality options, the reasoning/thinking output label, live zod validation on change with aria-describedby inline errors while preserving typed values, user provenance on every field, versioned localStorage persistence (meterline.workload.v1) that loads only after mount, validates on load and discards invalid data, plus Reset, responsive mobile-first layout and visible keyboard focus rings. Added the explicit editing -> reviewing -> results flow in src/app/cost-optimizer.tsx: Review and calculate validates the whole workload with workloadSchema (staying in editing with inline errors and a focused error summary on failure), the review step reads every line back through semantic definition lists with two buttons, Confirm and calculate is the only engine call (calculate with pricingCatalog), Back to edit and Edit workload return to editing and clear results, focus moves to each step heading, and the baseline caching/batching assumption note stays visible throughout.
+
 **Learned:** Added workload types, shared LIMITS bounds, a default chat line and zod schemas derived from the pricing catalog, including finite numeric ranges, 0-1 shares, provider/model ownership refinement and a non-throwing parseResult helper. The intake form hydrates defaults on the server and uses a useSyncExternalStore hydration gate plus a keyed editor remount to read validated localStorage only after mount without synchronous setState in an effect (which the React hooks lint rule rejects); only fully valid line arrays are persisted, numeric text stays as typed while parsing at the validation edge, shares convert percent/0-1 only at the form edge, and a 375px viewport check confirmed single-column layout with no horizontal overflow. The review gate is modeled as a discriminated union React state (editing, reviewing with validated lines, results with the engine result), so returning to editing structurally discards any previous result; the editor stays mounted but hidden so Back preserves in-memory drafts, submission maps workloadSchema issues to field errors plus an accessible summary and focuses the first invalid field, and reviewing/results move focus to their headings for keyboard and screen-reader continuity.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** Build the results view in src/app/results-view.tsx with src/lib/display.ts, complete final verification, and update README, BUILD_LOG assumptions and pricing gaps.
 
 ## Day 7 — 2026-12-21
+
 **Hours worked:** 2
+
 **Shipped today:** Built the full results view under src/app/results-view.tsx with display formatting in src/lib/display.ts: headline totals (current/optimised monthly, monthly/annual savings, and savings with and without committed capacity separately), per-lever totals across lines with baseline-minus-final eyeball line, a semantic per-line breakdown table for baseline, every running cost in lever order, each lever saving, final cost and chosen model, per-line reasons and engine flags, top eligible options tables with list price, tier, final cost, trade-off and explicit Recommendation/Alternative text, zero-savings lines stated in words, all four required notes, rounded money with thousands separators (including money embedded in engine sentences) and whole-number percents, without mutating full-precision engine output. Completed final verification: clean typecheck and lint, fresh-clone npm ci and 49/49 tests with the environment stripped to PATH and ComSpec on Windows, deterministic gen:docs with no diff, the worked-example engine values matched to an independent hand calculation, environment-free production build, no actual public client-prefixed environment variables or key-like strings in tracked files, exact required root files present with the excluded docs absent, and every commit following Conventional Commits. Updated README, BUILD_LOG assumptions and pricing gaps, and this final entry.
+
 **Learned:** Engine sentences embed full-precision dollar amounts for deterministic tests and other consumers, so the results view leaves those results untouched and formats money only at the display boundary, including dollar amounts inside reason and trade-off sentences; the view also handles the below-requirement case where the kept model is not among the top three eligible options by naming it as the recommendation in words. The semantic results tables stay page-overflow-free on mobile through local keyboard-focusable scroll regions, and a fixture-catalog SSR test checks the displayed worked-example numbers against the hand calculation while a real-catalog browser pass checks the same flow against direct engine output. On Windows, launching `npm test` from a completely empty environment fails because npm's script runner needs ComSpec; keeping only PATH and ComSpec still lets the fresh-clone suite pass 49/49, and invoking Vitest directly succeeds with PATH alone. Windows has no `unshare -rn` equivalent, so network-disabled test execution could not be run locally and stays unverified; the suite is deterministic and offline by construction (no network calls in tests, guard scans forbid fetch in engine/data). Tracked files contain no actual public client-prefixed environment variables (the prefix appears only as prose in AGENTS.md, the guard test and .env.example's comment) and no key-like strings.
+
 **Stuck on:** Nothing.
+
 **Tomorrow:** None — the 19-part build sequence is complete. Remaining steps are manual: fill Hours worked, add any pricing from the gaps if desired, and import the repo in Vercel if deployment is wanted.
 
 # Assumptions
 
 A1. OpenAI's models page names GPT-6.3 Astra as its flagship, GPT-6.2 Sol for price-performance balance, and GPT-6 Luna as its most efficient high-volume model; those are catalogued as flagship, mid-tier and smallest, with GPT-6.1 Terra left out as a second option in the mid range. (Day 1)
+
 A2. OpenAI lists higher long-context rates above 272,000 input tokens (for example $16.00 input / $60.00 output on GPT-6.3 Astra); this slice stores the Standard short-context base prices and records the surcharge in longContextNote without modelling it. (Day 1)
+
 A3. OpenAI's 30-minute cache-write rate is stored as cacheWrite, with the 12-hour write rate recorded in the note; no separate prompt-cache storage fee is listed, so it is recorded with absent(). (Day 1)
+
 A4. Anthropic's models overview positions Claude Fable 5.2 for demanding reasoning and long-horizon agentic work, Claude Opus 5.5 for most workloads, Claude Sonnet 5.5 for the best speed/intelligence balance, and Claude Haiku 5.5 for high-volume latency-sensitive tasks; this slice catalogues Fable 5.2 as flagship, Sonnet 5.5 as mid-tier and Haiku 5.5 as smallest, leaving Opus 5.5 out as a second premium option. (Day 1)
+
 A5. Claude Haiku 5.5 is priced by prompt length, so its up-to-100,000-token base rates are stored and the higher rates for prompts over 100,000 tokens are recorded in longContextNote without modelling them. (Day 1)
+
 A6. Anthropic prompt caching lists 5-minute and 1-hour cache writes plus cache hits; the 5-minute write rate is stored as cacheWrite with the 1-hour rate in the note, and no separate prompt-cache storage fee is listed, so cacheStoragePer1MTokenHour is absent(). (Day 1)
+
 A7. Google's model comparison lists Gemini Carbon (deliberate), Gemini Neon (moderate), Gemini Helium (fast), Gemini Hydrogen and Gemini 3.5 Flash-Lite (fastest); this slice catalogues Carbon as flagship, Helium as mid-tier and 3.5 Flash-Lite as smallest, leaving Neon and Hydrogen out as additional or superseded tiers. (Day 1)
+
 A8. Gemini 4 models support implicit caching only; cache writes have no surcharge today, so cacheWrite is absent() with the January 12, 2027 1.25x write rate recorded in the note, and cacheStoragePer1MTokenHour is absent() because implicit caching has no storage fee. Gemini 3.5 Flash-Lite supports explicit caching with storage billed at $1.00 per 1,000,000 tokens per hour, stored in cacheStoragePer1MTokenHour, and the pricing page lists no separate cache-write price, so cacheWrite is absent() with the storage and cached-input rates in the note. (Day 1)
+
 A9. Mistral's models page and Mistral 5 announcement position Mistral Large 4 as its most capable model, Mistral 5 Flash as the balance of frontier intelligence, speed and cost, and Mistral 5 Nano as the compact high-volume, cost-sensitive model; this slice catalogues Large 4 as flagship, 5 Flash as mid-tier and 5 Nano as smallest, leaving Mistral Small 4 out as an older GA efficient option. Mistral 5 Flash and 5 Nano are marked Public Preview on their model pages as of 2026-12-21. (Day 2)
+
 A10. Mistral's pricing page Standard rates are stored; the pricing page notes regional inference adds 10%, which is not modelled. Batch Processing states a 50% discount in official docs but the pricing page lists no per-model batch dollar rates, so batchInput and batchOutput are omitted rather than derived and the 50% discount is recorded in batchDiscountNote. (Day 2)
+
 A11. Mistral and DeepSeek state their context windows as rounded labels (1M tokens) rather than exact token counts; this slice stores 1,000,000 and preserves the page wording in the contextWindow note. (Day 2)
+
 A12. Mistral prompt caching states cache blocks contain 64 tokens, prompts under 64 tokens have no cache hits, and cached prompt tokens are billed at 10% of standard input unless the pricing page lists a different cached input price; the pricing page's explicit per-model cached input rates are stored. No cache-write price, storage fee, or TTL is stated, so cacheWrite and cacheStoragePer1MTokenHour are absent() and cacheTtl is omitted. (Day 2)
+
 A13. DeepSeek's pricing page lists only two text models, deepseek-flash (served by DeepSeek-V4.1-Flash-1214) and deepseek-v4-pro (DeepSeek-V4-Pro-0813); there is no third text tier, so both are catalogued without padding and their API model names are used as ids. The page lists explicit peak and off-peak rates; this slice stores the listed peak rates in input, output and cachedInputRead and copies the listed off-peak values and peak schedule into notes without deriving any value from the stated halving rule. (Day 2)
+
 A14. DeepSeek context caching triggers disk-cache construction automatically on each request and lists only cache-hit and cache-miss input rates; no separate cache-write charge or storage fee is listed, so cacheWrite and cacheStoragePer1MTokenHour are absent(), with cacheWrite noting the contrast with Anthropic's billed cache writes. Cache retention is stated only as automatic clearing usually within a few hours to a few days and is stored as cacheTtl text; no minimum cacheable prefix token count is stated, so minCacheablePrefixTokens is omitted. (Day 2)
+
 A15. DeepSeek's official API docs and pricing page list no batch API or batch discount as of 2026-12-21, so batchInput and batchOutput are absent(). (Day 2)
+
 A16. Host choice: "Llama on Groq" remains the sixth provider because Groq's official docs were fetchable as of 2026-12-21, so the brief's condition for switching to "Llama on Together" (Groq unfetchable) was not met. Groq's linked pricing page https://groq.com/pricing redirects (HTTP 308) to https://groq.com/, so pricing facts come from https://console.groq.com/docs/models and Groq model docs. The production table lists Llama 3.3 70B and Llama 3.1 8B as Enterprise Contact Sales with no numeric prices, while the preview table lists Llama Prompt Guard 2 22M at $0.03 and Prompt Guard 2 86M at $0.04 per 1M input and output tokens; because catalog entries require numeric prices, this slice catalogues the two publicly priced Llama Prompt Guard 2 models and records the unpriced or retired Llama models under Pricing gaps rather than inventing or deriving prices. (Day 2)
+
 A17. Groq's models page labels both Llama Prompt Guard 2 22M and Llama Prompt Guard 2 86M as Preview models (evaluation only, subject to discontinuation at short notice), with 512-token context windows and 512 max output tokens; their model pages confirm the same limits and per-1M prices. With no publicly priced flagship or mid-tier generative Llama model on Groq's models page, the catalog contains the two priced Llama-family preview models instead of fabricating flagship or mid-tier entries. Stable catalog IDs are groq-llama-prompt-guard-2-22m and groq-llama-prompt-guard-2-86m, with Groq's API model IDs recorded in the price notes. (Day 2)
+
 A18. Groq prompt-caching docs list support only for openai/gpt-oss-20b, openai/gpt-oss-120b and openai/gpt-oss-safeguard-20b; caching is automatic, costs no additional fee, gives a 50% cached-input discount where supported, expires after 2 hours without use, and minimum cacheable length varies from 128 to 1024 tokens. Because Prompt Guard 2 is not a supported caching model, cachedInputRead, cacheWrite, cacheStoragePer1MTokenHour, minCacheablePrefixTokens and cacheTtl are stored as absent() citing the prompt-caching page. Batch Processing lists a 50% cost discount versus synchronous APIs and model availability for gpt-oss-20b/120b, Llama 3.3 70B, Llama 3.1 8B, Llama Guard 4 12B and Whisper, with no per-model batch dollar rates and no stacking with prompt-caching discounts; Prompt Guard 2 is not in that table, so batchInput and batchOutput are absent() and batchDiscountNote records the 50% policy. (Day 2)
 
 A19. Quality tiers use 1 frontier, 2 capable mid, 3 economy and null unsuitable. Of the 96 model-by-task placements, 79 cite a verified source (23 distinct URLs, all checked 2026-12-21) and 17 rest on judgment with a one-sentence rationale: flagship general-task fit where no task-specific benchmark is cited (Astra classification/summarisation, Fable 5.2 classification/code, Carbon classification/summarisation), mid-tier general-task fit for Sol classification/RAG QA, Sonnet classification, Helium classification/summarisation, Mistral Large 4 classification, Mistral 5 Flash classification and DeepSeek V4 Pro agentic work, plus Haiku economy fit for chat/summarisation/RAG QA. Prompt Guard 2 22M and 86M are placed tier 3 only for classification-extraction because their Groq model pages describe a 512-token binary prompt-injection/jailbreak classifier, and null for the other five tasks because they output only benign/malicious labels rather than generated text. Tier 1 is assigned where task-specific evidence shows frontier standing even though a model is mid-priced or catalogued mid-tier (Sol code generation, Sonnet code generation and agentic work, DeepSeek Flash code generation and agentic work). (Day 3)
