@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculate, calculateLine } from "../../src/lib/engine";
+import { COMMITTED_DISCOUNT } from "../../src/lib/engine/constants";
 import type { WorkloadLine } from "../../src/lib/workload/types";
 import { fixtureCatalog } from "../fixtures/catalog";
 
@@ -48,7 +49,12 @@ describe("baseline", () => {
     expect(result.baseline).toBe(expectedBaseline);
     expect(result.runningCosts.baseline).toBe(expectedBaseline);
     expect(result.runningCosts.afterDowngrade).toBe(expectedBaseline);
-    expect(result.finalCost).toBe(expectedBaseline);
+    expect(result.runningCosts.afterCommitted).toBe(
+      expectedBaseline * (1 - COMMITTED_DISCOUNT),
+    );
+    expect(result.finalCost).toBe(
+      expectedBaseline * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.savingsByLever.downgrade).toBe(0);
     expect(result.chosenModelId).toBe("openai-gpt-6-3-astra");
     expect(result.flags).toContain("baseline-assumes-no-caching-or-batching");
@@ -71,7 +77,7 @@ describe("downgrade lever", () => {
     expect(result.runningCosts.afterDowngrade).toBe(solCost);
     expect(result.savingsByLever.downgrade).toBe(20_000 - solCost);
     expect(result.savingsByLever.downgrade).toBeGreaterThan(0);
-    expect(result.finalCost).toBe(solCost);
+    expect(result.finalCost).toBe(solCost * (1 - COMMITTED_DISCOUNT));
     expect(result.flags).toContain("downgrade-applied");
     expect(result.topOptions[0]).toMatchObject({
       modelId: "openai-gpt-6-2-sol",
@@ -91,7 +97,9 @@ describe("downgrade lever", () => {
     const result = calculateLine(line, fixtureCatalog);
 
     expect(result.chosenModelId).toBe("openai-gpt-6-luna");
-    expect(result.finalCost).toBe(result.baseline);
+    expect(result.finalCost).toBe(
+      result.baseline * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.savingsByLever.downgrade).toBe(0);
     expect(result.flags).toContain(
       "downgrade-current-model-below-requirement",
@@ -109,7 +117,9 @@ describe("downgrade lever", () => {
     const result = calculateLine(line, fixtureCatalog);
 
     expect(result.chosenModelId).toBe("openai-gpt-6-2-sol");
-    expect(result.finalCost).toBe(result.baseline);
+    expect(result.finalCost).toBe(
+      result.baseline * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.savingsByLever.downgrade).toBe(0);
     expect(result.flags).toContain("downgrade-no-cheaper-eligible-model");
   });
@@ -140,11 +150,11 @@ describe("calculate totals", () => {
     expect(result.totals.finalCost).toBe(
       result.lines.reduce((sum, line) => sum + line.finalCost, 0),
     );
-    expect(result.totals.runningCosts.afterDowngrade).toBe(
+    expect(result.totals.runningCosts.afterCommitted).toBe(
       result.totals.finalCost,
     );
     expect(result.totals.savingsByLever.downgrade).toBe(
-      result.totals.baseline - result.totals.finalCost,
+      result.totals.baseline - result.totals.runningCosts.afterDowngrade,
     );
     expect(result.totals.totalSavings).toBeGreaterThanOrEqual(0);
   });

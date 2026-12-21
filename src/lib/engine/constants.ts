@@ -9,6 +9,11 @@ export const CACHE_HIT_RATE = 0.7;
 // assume one hour as the retention period for any provider that bills storage.
 export const CACHE_RETENTION_HOURS = 1;
 
+// Meterline's committed-capacity discount is an assumption about Meterline's
+// own pricing, not a published provider price: committed spend takes a flat
+// 20% off the post-lever cost and is applied last.
+export const COMMITTED_DISCOUNT = 0.2;
+
 // Named routing shares by task type. These are the shares of requests that may
 // move to the cheapest tier-3 model while the rest stay on the step-1 model.
 export const ROUTING_SHARE: Record<TaskType, number> = {

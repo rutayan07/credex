@@ -21,6 +21,7 @@ import type { WorkloadLine } from "../workload/types";
 import {
   CACHE_HIT_RATE,
   CACHE_RETENTION_HOURS,
+  COMMITTED_DISCOUNT,
   ROUTING_SHARE,
 } from "./constants";
 import type {
@@ -85,6 +86,13 @@ interface RoutingOutcome {
   routedShare: number;
   primaryShare: number;
   routingReason: string;
+  flags: LineFlag[];
+}
+
+interface CommittedOutcome {
+  afterCommitted: number;
+  committedSaving: number;
+  committedReason: string;
   flags: LineFlag[];
 }
 
@@ -427,6 +435,91 @@ function applyRouting(
   };
 }
 
+function applyCommittedCapacity(afterRouting: number): CommittedOutcome {
+  const afterCommitted = Math.max(
+    0,
+    afterRouting * (1 - COMMITTED_DISCOUNT),
+  );
+  const committedSaving = Math.max(0, afterRouting - afterCommitted);
+
+  if (committedSaving <= 0) {
+    return {
+      afterCommitted,
+      committedSaving: 0,
+      committedReason:
+        "Committed capacity did not reduce the cost because the post-routing cost was $0.",
+      flags: [],
+    };
+  }
+
+  return {
+    afterCommitted,
+    committedSaving,
+    committedReason: `Applied Meterline's assumed ${Math.round(COMMITTED_DISCOUNT * 100)}% committed-capacity discount last, saving $${committedSaving}/month.`,
+    flags: ["committed-capacity-applied"],
+  };
+}
+
+function costAfterAllLevers(
+  line: WorkloadLine,
+  model: ModelEntry,
+  catalog: PricingCatalog,
+): number {
+  const list = listCost(line, model);
+  const caching = applyCaching(line, model, list);
+  const batch = applyBatch(line, model, caching.afterCaching);
+  const routing = applyRouting(
+    line,
+    model,
+    tierFor(model.id, line.taskType),
+    batch.afterBatch,
+    catalog,
+  );
+  return applyCommittedCapacity(routing.afterRouting).afterCommitted;
+}
+
+function buildTradeOff(
+  candidate: ModelCandidate,
+  optionFinalCost: number,
+  chosenFinalCost: number,
+  chosen: boolean,
+): string {
+  const tierText =
+    candidate.tier === null ? "unplaced" : `tier ${candidate.tier}`;
+
+  if (chosen) {
+    return `Chosen: ${tierText} at $${candidate.listCost}/month list, $${optionFinalCost}/month after all levers.`;
+  }
+
+  const difference = optionFinalCost - chosenFinalCost;
+  const comparison =
+    difference > 0
+      ? `$${difference}/month more`
+      : difference < 0
+        ? `$${-difference}/month less`
+        : "the same cost";
+
+  return `${tierText} at $${candidate.listCost}/month list; after the same levers it costs $${optionFinalCost}/month, ${comparison} than the chosen option.`;
+}
+
+function buildLineReason(
+  downgradeReason: string,
+  baseline: number,
+  finalCost: number,
+  appliedLevers: string[],
+): string {
+  const base = downgradeReason.replace(/\.$/, "");
+  const saving = baseline - finalCost;
+
+  if (saving <= 0) {
+    return `${base}; no lever reduced the cost, so reported savings are $0.`;
+  }
+
+  const levers =
+    appliedLevers.length > 0 ? appliedLevers.join(", ") : "no levers";
+  return `${base}; applied ${levers}, for a final cost of $${finalCost}/month and $${saving}/month saved versus the $${baseline} baseline.`;
+}
+
 export function calculateLine(
   line: WorkloadLine,
   catalog: PricingCatalog,
@@ -444,11 +537,11 @@ export function calculateLine(
   let chosenModel = currentModel;
   let chosenProvider: ProviderName = line.provider;
   let afterDowngrade = baseline;
-  let reason: string;
+  let downgradeReason: string;
 
   if (!currentMeetsRequirement) {
     flags.push("downgrade-current-model-below-requirement");
-    reason = `Kept ${currentModel.name}: it is already below the ${line.qualityRequirement} quality requirement, so no downgrade was applied.`;
+    downgradeReason = `Kept ${currentModel.name}: it is already below the ${line.qualityRequirement} quality requirement, so no downgrade was applied.`;
   } else {
     const cheapest = eligible[0];
     if (cheapest !== undefined && cheapest.listCost < baseline) {
@@ -456,10 +549,10 @@ export function calculateLine(
       chosenProvider = cheapest.provider;
       afterDowngrade = cheapest.listCost;
       flags.push("downgrade-applied");
-      reason = `Downgraded from ${currentModel.name} to ${chosenModel.name} because it is the cheapest eligible model meeting the ${line.qualityRequirement} quality requirement.`;
+      downgradeReason = `Downgraded from ${currentModel.name} to ${chosenModel.name} because it is the cheapest eligible model meeting the ${line.qualityRequirement} quality requirement.`;
     } else {
       flags.push("downgrade-no-cheaper-eligible-model");
-      reason = `Kept ${currentModel.name}: no eligible model is cheaper at list price, so no downgrade was applied.`;
+      downgradeReason = `Kept ${currentModel.name}: no eligible model is cheaper at list price, so no downgrade was applied.`;
     }
   }
 
@@ -479,19 +572,55 @@ export function calculateLine(
   );
   const afterRouting = routing.afterRouting;
   flags.push(...routing.flags);
+  const committed = applyCommittedCapacity(afterRouting);
+  const afterCommitted = committed.afterCommitted;
+  flags.push(...committed.flags);
+  const finalCost = afterCommitted;
+  const totalSaving = baseline - finalCost;
+
+  if (totalSaving <= 0) {
+    flags.push("no-savings");
+  }
+
+  const appliedLevers: string[] = [];
+  if (downgradeSaving > 0) appliedLevers.push("downgrade");
+  if (caching.cachingSaving > 0) appliedLevers.push("caching");
+  if (batch.batchSaving > 0) appliedLevers.push("batch");
+  if (routing.routingSaving > 0) appliedLevers.push("routing");
+  if (committed.committedSaving > 0) appliedLevers.push("committed capacity");
+
+  const reason = buildLineReason(
+    downgradeReason,
+    baseline,
+    finalCost,
+    appliedLevers,
+  );
   const chosenModelId = chosenModel.id as ModelId;
 
   const topOptions: TopOption[] = eligible
     .slice(0, TOP_OPTIONS_LIMIT)
-    .map((candidate) => ({
-      modelId: candidate.model.id,
-      provider: candidate.provider,
-      tier: candidate.tier,
-      listCost: candidate.listCost,
-      chosen:
+    .map((candidate) => {
+      const chosen =
         candidate.model.id === chosenModelId &&
-        candidate.provider === chosenProvider,
-    }));
+        candidate.provider === chosenProvider;
+      const optionFinalCost = chosen
+        ? finalCost
+        : costAfterAllLevers(line, candidate.model, catalog);
+      return {
+        modelId: candidate.model.id,
+        provider: candidate.provider,
+        tier: candidate.tier,
+        listCost: candidate.listCost,
+        finalCost: optionFinalCost,
+        chosen,
+        tradeOff: buildTradeOff(
+          candidate,
+          optionFinalCost,
+          finalCost,
+          chosen,
+        ),
+      };
+    });
 
   return {
     lineId: line.id,
@@ -502,18 +631,21 @@ export function calculateLine(
       afterCaching,
       afterBatch,
       afterRouting,
+      afterCommitted,
     },
     savingsByLever: {
       downgrade: downgradeSaving,
       caching: caching.cachingSaving,
       batch: batch.batchSaving,
       routing: routing.routingSaving,
+      committedCapacity: committed.committedSaving,
     },
-    finalCost: afterRouting,
+    finalCost,
     chosenModelId,
     chosenProvider,
     flags,
     reason,
+    downgradeReason,
     cachingReason: caching.cachingReason,
     batchPricingRule: batch.batchPricingRule,
     batchReason: batch.batchReason,
@@ -522,6 +654,7 @@ export function calculateLine(
     routedShare: routing.routedShare,
     primaryShare: routing.primaryShare,
     routingReason: routing.routingReason,
+    committedReason: committed.committedReason,
     baselineNote: BASELINE_ASSUMPTION_NOTE,
     topOptions,
   };
@@ -549,15 +682,32 @@ export function calculate(
     (sum, line) => sum + line.runningCosts.afterRouting,
     0,
   );
+  const afterCommitted = lineResults.reduce(
+    (sum, line) => sum + line.runningCosts.afterCommitted,
+    0,
+  );
   const downgradeSaving = baseline - afterDowngrade;
   const cachingSaving = afterDowngrade - afterCaching;
   const batchSaving = afterCaching - afterBatch;
   const routingSaving = afterBatch - afterRouting;
-  const totalSavings = baseline - afterRouting;
+  const committedSaving = afterRouting - afterCommitted;
+  const savingsWithoutCommittedCapacity = baseline - afterRouting;
+  const savingsWithCommittedCapacity = baseline - afterCommitted;
+  const monthlySavings = savingsWithCommittedCapacity;
+  const annualSavings = monthlySavings * 12;
+  const totalSavings = monthlySavings;
+  const summary =
+    monthlySavings > 0
+      ? `Optimised monthly cost is $${afterCommitted}, saving $${monthlySavings}/month ($${annualSavings}/year) against the current $${baseline}/month.`
+      : `No savings found: the optimised monthly cost equals the current monthly cost of $${baseline}, so reported savings are $0.`;
 
   return {
     lines: lineResults,
     totals: {
+      currentMonthly: baseline,
+      optimisedMonthly: afterCommitted,
+      monthlySavings,
+      annualSavings,
       baseline,
       runningCosts: {
         baseline,
@@ -565,15 +715,20 @@ export function calculate(
         afterCaching,
         afterBatch,
         afterRouting,
+        afterCommitted,
       },
       savingsByLever: {
         downgrade: downgradeSaving,
         caching: cachingSaving,
         batch: batchSaving,
         routing: routingSaving,
+        committedCapacity: committedSaving,
       },
+      savingsWithoutCommittedCapacity,
+      savingsWithCommittedCapacity,
       totalSavings,
-      finalCost: afterRouting,
+      finalCost: afterCommitted,
+      summary,
     },
   };
 }

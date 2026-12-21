@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROUTING_SHARE } from "../../src/lib/engine/constants";
+import { ROUTING_SHARE, COMMITTED_DISCOUNT } from "../../src/lib/engine/constants";
 import { calculate, calculateLine } from "../../src/lib/engine";
 import type { PricingCatalog } from "../../src/data/pricing";
 import type { WorkloadLine } from "../../src/lib/workload/types";
@@ -91,7 +91,9 @@ describe("routing lever", () => {
       result.runningCosts.afterBatch - result.runningCosts.afterRouting,
     );
     expect(result.savingsByLever.routing).toBeGreaterThan(0);
-    expect(result.finalCost).toBe(result.runningCosts.afterRouting);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterRouting * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("routing-applied");
     expect(result.routingReason).toContain("35%");
     expect(result.routingReason).toContain("GPT-6 Luna");
@@ -175,7 +177,9 @@ describe("routing lever", () => {
     expect(result.primaryShare).toBe(1);
     expect(result.routedModelId).toBeNull();
     expect(result.routedProvider).toBeNull();
-    expect(result.finalCost).toBe(result.runningCosts.afterBatch);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterBatch * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("routing-not-cheaper");
     expect(result.flags).not.toContain("routing-applied");
     expect(result.routingReason).toContain("GPT-6 Luna");
@@ -259,7 +263,7 @@ describe("routing lever", () => {
     );
     expect(engine.totals.savingsByLever.routing).toBeGreaterThan(0);
     expect(engine.totals.finalCost).toBe(
-      engine.totals.runningCosts.afterRouting,
+      engine.totals.runningCosts.afterRouting * (1 - COMMITTED_DISCOUNT),
     );
     expect(engine.totals.totalSavings).toBe(
       engine.totals.baseline - engine.totals.finalCost,

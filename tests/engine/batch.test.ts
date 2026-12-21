@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculate, calculateLine } from "../../src/lib/engine";
+import { COMMITTED_DISCOUNT } from "../../src/lib/engine/constants";
 import type { WorkloadLine } from "../../src/lib/workload/types";
 import { fixtureCatalog, withFixtureModel } from "../fixtures/catalog";
 
@@ -74,7 +75,9 @@ describe("batch lever", () => {
       result.runningCosts.afterCaching - result.runningCosts.afterBatch,
     );
     expect(result.savingsByLever.batch).toBeGreaterThan(0);
-    expect(result.finalCost).toBe(result.runningCosts.afterBatch);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterBatch * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("batch-applied");
     expect(result.batchPricingRule).toBe(
       "non-stacking-cheaper-of-batch-or-caching",
@@ -129,7 +132,7 @@ describe("batch lever", () => {
     expect(batchCost).toBeGreaterThan(afterCaching * 0.5);
     expect(result.runningCosts.afterBatch).toBe(afterCaching);
     expect(result.savingsByLever.batch).toBe(0);
-    expect(result.finalCost).toBe(afterCaching);
+    expect(result.finalCost).toBe(afterCaching * (1 - COMMITTED_DISCOUNT));
     expect(result.flags).toContain("caching-applied");
     expect(result.flags).toContain("batch-not-cheaper");
     expect(result.flags).not.toContain("batch-applied");
@@ -158,7 +161,9 @@ describe("batch lever", () => {
     expect(result.runningCosts.afterBatch).toBe(
       result.runningCosts.afterCaching,
     );
-    expect(result.finalCost).toBe(result.runningCosts.afterCaching);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterCaching * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.batchReason).toContain("not offered");
   });
 
@@ -181,7 +186,9 @@ describe("batch lever", () => {
         engine.totals.runningCosts.afterBatch,
     );
     expect(engine.totals.savingsByLever.batch).toBeGreaterThan(0);
-    expect(engine.totals.finalCost).toBe(engine.totals.runningCosts.afterBatch);
+    expect(engine.totals.finalCost).toBe(
+      engine.totals.runningCosts.afterBatch * (1 - COMMITTED_DISCOUNT),
+    );
     expect(engine.totals.totalSavings).toBe(
       engine.totals.baseline - engine.totals.finalCost,
     );

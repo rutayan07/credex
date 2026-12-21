@@ -3,6 +3,7 @@ import { calculate, calculateLine } from "../../src/lib/engine";
 import {
   CACHE_HIT_RATE,
   CACHE_RETENTION_HOURS,
+  COMMITTED_DISCOUNT,
 } from "../../src/lib/engine/constants";
 import type { ModelEntry } from "../../src/data/pricing";
 import type { WorkloadLine } from "../../src/lib/workload/types";
@@ -78,7 +79,9 @@ describe("caching lever", () => {
     expect(result.savingsByLever.caching).toBe(
       result.runningCosts.afterDowngrade - result.runningCosts.afterCaching,
     );
-    expect(result.finalCost).toBe(result.runningCosts.afterCaching);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterCaching * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("caching-applied");
     expect(result.cachingReason).toContain("GPT-6.2 Sol");
 
@@ -110,7 +113,9 @@ describe("caching lever", () => {
       result.runningCosts.afterDowngrade,
     );
     expect(result.savingsByLever.caching).toBe(0);
-    expect(result.finalCost).toBe(result.baseline);
+    expect(result.finalCost).toBe(
+      result.baseline * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("caching-prefix-too-short");
     expect(result.flags).not.toContain("caching-applied");
     expect(result.cachingReason).toContain("50");
@@ -151,7 +156,9 @@ describe("caching lever", () => {
       result.runningCosts.afterDowngrade,
     );
     expect(result.savingsByLever.caching).toBe(0);
-    expect(result.finalCost).toBe(result.runningCosts.afterDowngrade);
+    expect(result.finalCost).toBe(
+      result.runningCosts.afterDowngrade * (1 - COMMITTED_DISCOUNT),
+    );
     expect(result.flags).toContain("caching-saving-clamped");
     expect(result.flags).not.toContain("caching-applied");
     expect(result.cachingReason).toContain("clamped");
@@ -193,7 +200,7 @@ describe("caching lever", () => {
     );
     expect(engine.totals.savingsByLever.caching).toBeGreaterThanOrEqual(0);
     expect(engine.totals.finalCost).toBe(
-      engine.totals.runningCosts.afterCaching,
+      engine.totals.runningCosts.afterCaching * (1 - COMMITTED_DISCOUNT),
     );
     expect(engine.totals.totalSavings).toBe(
       engine.totals.baseline - engine.totals.finalCost,

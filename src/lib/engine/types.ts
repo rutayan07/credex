@@ -20,7 +20,9 @@ export type LineFlag =
   | "routing-tier3-not-allowed"
   | "routing-no-tier3-model"
   | "routing-already-tier3"
-  | "routing-not-cheaper";
+  | "routing-not-cheaper"
+  | "committed-capacity-applied"
+  | "no-savings";
 
 export type BatchPricingRule =
   | "batch-not-offered"
@@ -34,6 +36,7 @@ export interface RunningCosts {
   afterCaching: number;
   afterBatch: number;
   afterRouting: number;
+  afterCommitted: number;
 }
 
 export interface SavingsByLever {
@@ -41,6 +44,7 @@ export interface SavingsByLever {
   caching: number;
   batch: number;
   routing: number;
+  committedCapacity: number;
 }
 
 export interface TopOption {
@@ -48,7 +52,9 @@ export interface TopOption {
   provider: ProviderName;
   tier: Tier;
   listCost: number;
+  finalCost: number;
   chosen: boolean;
+  tradeOff: string;
 }
 
 export interface LineResult {
@@ -61,6 +67,7 @@ export interface LineResult {
   chosenProvider: ProviderName;
   flags: LineFlag[];
   reason: string;
+  downgradeReason: string;
   cachingReason: string;
   batchPricingRule: BatchPricingRule;
   batchReason: string;
@@ -69,16 +76,24 @@ export interface LineResult {
   routedShare: number;
   primaryShare: number;
   routingReason: string;
+  committedReason: string;
   baselineNote: string;
   topOptions: TopOption[];
 }
 
 export interface EngineTotals {
+  currentMonthly: number;
+  optimisedMonthly: number;
+  monthlySavings: number;
+  annualSavings: number;
   baseline: number;
   runningCosts: RunningCosts;
   savingsByLever: SavingsByLever;
+  savingsWithoutCommittedCapacity: number;
+  savingsWithCommittedCapacity: number;
   totalSavings: number;
   finalCost: number;
+  summary: string;
 }
 
 export interface EngineResult {
