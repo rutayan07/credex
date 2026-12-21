@@ -2,8 +2,8 @@ import { pricingCatalog } from "../../data/pricing";
 import { LIMITS } from "../workload/constants";
 
 export const INTAKE_TEMPERATURE = 0;
-export const INTAKE_MAX_OUTPUT_TOKENS = 1200;
-export const INTAKE_TIMEOUT_MS = 8000;
+export const INTAKE_MAX_OUTPUT_TOKENS = 900;
+export const INTAKE_TIMEOUT_MS = 8500;
 export const INTAKE_MIN_DESCRIPTION_CHARS = 20;
 export const INTAKE_MAX_DESCRIPTION_CHARS = 2000;
 export const INTAKE_MAX_QUESTIONS = 3;
@@ -89,7 +89,9 @@ The object has exactly two keys, lines and questions, and every line has exactly
   "questions": [ string, at most 160 characters ]
 }
 
-Use null, never a guess, for a number the description does not support.`;
+Use null, never a guess, for a number the description does not support.
+
+Keep it short: one sentence per note, one sentence per question, no restating the input.`;
 
 const PROVENANCE = { enum: ["user", "inferred"] } as const;
 
