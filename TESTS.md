@@ -1,0 +1,69 @@
+# Tests
+
+Meterline's test suite is deterministic and offline: it needs no environment variables, secrets, or network access.
+
+Run the whole suite:
+
+```bash
+npm test
+```
+
+Run one test file:
+
+```bash
+npm run test -- src/data/tiers.test.ts
+```
+
+## `src/data/tiers.test.ts`
+
+Covers the quality-tier catalog: every catalog model has exactly one placement for each of the six task types, every placement carries either a dated https source or a non-empty judgment note, and `meetsRequirement` enforces the three quality-requirement thresholds (`must-stay-frontier`, `good-enough-is-fine`, `cheapest-that-works`) while always rejecting `null`.
+
+Run it with `npm run test -- src/data/tiers.test.ts`.
+
+## `tests/engine/baseline-downgrade.test.ts`
+
+Covers the baseline list-price formula at full precision, the downgrade lever picking the cheapest eligible model, keeping the current model when it is already below the requirement, keeping it when no eligible model is cheaper, and consistent per-line and aggregate totals.
+
+Run it with `npm run test -- tests/engine/baseline-downgrade.test.ts`.
+
+## `tests/engine/caching.test.ts`
+
+Covers the caching lever on the downgrade-chosen model only: the model's own cache-read and cache-write prices, the repeated-prefix minimum, skipping models without caching support, zero-clamped negative savings, hourly storage billing, templated reasons, and totals consistency.
+
+Run it with `npm run test -- tests/engine/caching.test.ts`.
+
+## `tests/engine/batch.test.ts`
+
+Covers the batch lever on the batchable request share only: recorded batch input/output rates, the non-stacking rule that takes the cheaper single path between batch-only and caching, keeping caching when it is cheaper, zero savings when batch prices are absent, and totals consistency.
+
+Run it with `npm run test -- tests/engine/batch.test.ts`.
+
+## `tests/engine/routing.test.ts`
+
+Covers the routing lever's named task shares: splitting traffic to the cheapest eligible tier-3 model, pricing the routed slice through its own caching and batch steps, skipping when routing is not cheaper, when no tier-3 model exists, when the chosen model is already tier 3, for must-stay-frontier lines, and totals consistency.
+
+Run it with `npm run test -- tests/engine/routing.test.ts`.
+
+## `tests/engine/totals.test.ts`
+
+Covers the finished engine output: a hand-checked worked example through all five levers, non-double-counted per-lever savings summing to baseline minus final cost, the committed-capacity discount applied last, no recommendation costlier than the current model, below-requirement current models kept and flagged, top options with their own lever-adjusted costs, and honest zero savings for a zero-cost line.
+
+Run it with `npm run test -- tests/engine/totals.test.ts`.
+
+## `tests/workload/schema.test.ts`
+
+Covers the workload zod schema: a valid line parses, unknown model ids and providers are rejected, out-of-range, NaN, Infinity and negative numbers are rejected, shares outside 0-1 are rejected, and a model that belongs to a different provider than the selected provider is rejected.
+
+Run it with `npm run test -- tests/workload/schema.test.ts`.
+
+## `tests/data/integrity.test.ts`
+
+Covers the contracted data integrity rules: every price and capability fact has an https sourceUrl on the provider's official-domain allowlist with a valid non-future checkedOn date, all six providers exist with at least one model, every tier placement has a dated https source or a judgment note, the committed generated pricing and tier docs match the generator output without writing files, and every `*.test.ts` file in the repository is listed in `TESTS.md`.
+
+Run it with `npm run test -- tests/data/integrity.test.ts`.
+
+## `tests/guard/no-forbidden-imports.test.ts`
+
+Covers offline guardrails: engine and data modules import no LLM SDK or network module and call no `fetch`, neither `src` nor `.env.example` introduces the public client prefix, and tracked files contain no secret-like key patterns.
+
+Run it with `npm run test -- tests/guard/no-forbidden-imports.test.ts`.
