@@ -11,6 +11,7 @@ import {
 } from "../lib/workload/format";
 import { modelDisplayName } from "../lib/display";
 import type { WorkloadLine } from "../lib/workload/types";
+import { IntakeBox } from "./intake-box";
 import { ResultsView } from "./results-view";
 import { WorkloadForm } from "./workload-form";
 
@@ -18,8 +19,13 @@ type FlowStep = "editing" | "reviewing" | "results";
 
 type FlowState =
   | { step: "editing" }
-  | { step: "reviewing"; lines: WorkloadLine[] }
+  | { step: "reviewing"; lines: WorkloadLine[]; assumptions: string[] }
   | { step: "results"; lines: WorkloadLine[]; result: EngineResult };
+
+interface Extraction {
+  lines: WorkloadLine[];
+  assumptions: string[];
+}
 
 const BUTTON_FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-300";
@@ -30,12 +36,19 @@ const SECONDARY_BUTTON = `shrink-0 rounded-lg border border-slate-400 bg-white p
 
 interface ReviewStepProps {
   lines: WorkloadLine[];
+  assumptions: string[];
   headingRef: RefObject<HTMLHeadingElement | null>;
   onConfirm: () => void;
   onBack: () => void;
 }
 
-function ReviewStep({ lines, headingRef, onConfirm, onBack }: ReviewStepProps) {
+function ReviewStep({
+  lines,
+  assumptions,
+  headingRef,
+  onConfirm,
+  onBack,
+}: ReviewStepProps) {
   return (
     <section
       aria-labelledby="review-heading"
@@ -54,6 +67,25 @@ function ReviewStep({ lines, headingRef, onConfirm, onBack }: ReviewStepProps) {
         &ldquo;Confirm and calculate&rdquo; to run the calculation, or go back
         to edit.
       </p>
+
+      {assumptions.length > 0 ? (
+        <section
+          aria-labelledby="assumptions-heading"
+          className="mt-5 rounded-xl border border-blue-300 bg-blue-50 p-4 dark:border-blue-700 dark:bg-blue-950/40"
+        >
+          <h3
+            id="assumptions-heading"
+            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+          >
+            What the AI guessed
+          </h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-800 dark:text-slate-200">
+            {assumptions.map((assumption) => (
+              <li key={assumption}>{assumption}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <ol className="mt-5 space-y-4">
         {lines.map((line, index) => (
@@ -145,8 +177,24 @@ function ReviewStep({ lines, headingRef, onConfirm, onBack }: ReviewStepProps) {
   );
 }
 
-export function CostOptimizer() {
+function countInferred(lines: WorkloadLine[]): number {
+  return lines.reduce(
+    (total, line) =>
+      total +
+      Object.values(line.provenance).filter((value) => value === "inferred")
+        .length,
+    0,
+  );
+}
+
+interface CostOptimizerProps {
+  intakeEnabled: boolean;
+}
+
+export function CostOptimizer({ intakeEnabled }: CostOptimizerProps) {
   const [flow, setFlow] = useState<FlowState>({ step: "editing" });
+  const [extraction, setExtraction] = useState<Extraction | null>(null);
+  const [formKey, setFormKey] = useState(0);
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef<FlowStep>(flow.step);
@@ -164,10 +212,25 @@ export function CostOptimizer() {
     }
   }, [flow.step]);
 
+  function handleExtracted(lines: WorkloadLine[], assumptions: string[]) {
+    setExtraction({ lines, assumptions });
+    setFormKey((current) => current + 1);
+  }
+
+  function handleStartBlank() {
+    setExtraction(null);
+    setFormKey((current) => current + 1);
+  }
+
   function handleReview(lines: WorkloadLine[]) {
+    const assumptions = extraction?.assumptions ?? [];
     setFlow((current) =>
-      current.step === "editing" ? { step: "reviewing", lines } : current,
+      current.step === "editing"
+        ? { step: "reviewing", lines, assumptions }
+        : current,
     );
+    // Cleared here so Back to edit never re-injects the AI values.
+    setExtraction(null);
   }
 
   function handleBackToEdit() {
@@ -199,13 +262,40 @@ export function CostOptimizer() {
         </p>
       </aside>
 
-      <div hidden={flow.step !== "editing"}>
-        <WorkloadForm onReview={handleReview} />
+      <div hidden={flow.step !== "editing"} className="space-y-6">
+        <IntakeBox enabled={intakeEnabled} onExtracted={handleExtracted} />
+
+        {extraction !== null ? (
+          <aside
+            aria-label="Values filled from your description"
+            className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-950 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-100"
+          >
+            <p>
+              Filled from your description.{" "}
+              {countInferred(extraction.lines)} values were inferred; check them
+              before calculating.
+            </p>
+            <button
+              type="button"
+              onClick={handleStartBlank}
+              className={`mt-2 rounded-lg border border-blue-400 bg-white px-3 py-1.5 text-sm font-semibold text-blue-900 transition-colors hover:bg-blue-100 dark:border-blue-500 dark:bg-slate-900 dark:text-blue-100 dark:hover:bg-slate-800 ${BUTTON_FOCUS}`}
+            >
+              Start blank
+            </button>
+          </aside>
+        ) : null}
+
+        <WorkloadForm
+          onReview={handleReview}
+          initialLines={extraction?.lines}
+          draftKey={formKey}
+        />
       </div>
 
       {flow.step === "reviewing" ? (
         <ReviewStep
           lines={flow.lines}
+          assumptions={flow.assumptions}
           headingRef={reviewHeadingRef}
           onConfirm={handleConfirm}
           onBack={handleBackToEdit}

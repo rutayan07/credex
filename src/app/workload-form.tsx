@@ -225,24 +225,48 @@ interface FormFieldProps {
   label: string;
   error?: string;
   hint?: string;
+  inferred?: boolean;
   children: (describedBy: string | undefined) => ReactNode;
 }
 
-function FormField({ id, label, error, hint, children }: FormFieldProps) {
+function FormField({
+  id,
+  label,
+  error,
+  hint,
+  inferred = false,
+  children,
+}: FormFieldProps) {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
+  const inferredId = `${id}-inferred`;
   const describedBy =
-    [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") ||
-    undefined;
+    [
+      inferred ? inferredId : null,
+      hint ? hintId : null,
+      error ? errorId : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label
-        htmlFor={id}
-        className="text-sm font-medium text-slate-800 dark:text-slate-200"
-      >
-        {label}
-      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          htmlFor={id}
+          className="text-sm font-medium text-slate-800 dark:text-slate-200"
+        >
+          {label}
+        </label>
+        {inferred ? (
+          <span
+            id={inferredId}
+            className="rounded-full border border-amber-600 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:border-amber-400 dark:bg-amber-900/70 dark:text-amber-50"
+          >
+            inferred
+          </span>
+        ) : null}
+      </div>
       {children(describedBy)}
       {hint ? (
         <p
@@ -296,6 +320,7 @@ function WorkloadLineFields({
       <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <FormField
           id={fieldId("provider")}
+          inferred={draft.provenance.provider === "inferred"}
           label="Provider"
           error={errors.provider}
         >
@@ -319,6 +344,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("modelId")}
+          inferred={draft.provenance.modelId === "inferred"}
           label="Model"
           error={errors.modelId}
         >
@@ -342,6 +368,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("requestsPerMonth")}
+          inferred={draft.provenance.requestsPerMonth === "inferred"}
           label="Requests per month"
           error={errors.requestsPerMonth}
         >
@@ -364,6 +391,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("avgInputTokens")}
+          inferred={draft.provenance.avgInputTokens === "inferred"}
           label="Average input tokens per request"
           error={errors.avgInputTokens}
         >
@@ -386,6 +414,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("avgOutputTokens")}
+          inferred={draft.provenance.avgOutputTokens === "inferred"}
           label="Average output tokens per request (includes reasoning/thinking tokens)"
           error={errors.avgOutputTokens}
         >
@@ -408,6 +437,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("taskType")}
+          inferred={draft.provenance.taskType === "inferred"}
           label="Task type"
           error={errors.taskType}
         >
@@ -431,6 +461,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("qualityRequirement")}
+          inferred={draft.provenance.qualityRequirement === "inferred"}
           label="Quality requirement"
           error={errors.qualityRequirement}
         >
@@ -456,6 +487,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("repeatedPrefixShare")}
+          inferred={draft.provenance.repeatedPrefixShare === "inferred"}
           label="Repeated-prefix share (%)"
           hint="Percentage of input tokens reused as a repeated prefix. Enter 0 to 100."
           error={errors.repeatedPrefixShare}
@@ -479,6 +511,7 @@ function WorkloadLineFields({
 
         <FormField
           id={fieldId("batchableShare")}
+          inferred={draft.provenance.batchableShare === "inferred"}
           label="Share that can wait up to 24h (%)"
           hint="Percentage of requests that can wait up to 24 hours. Enter 0 to 100."
           error={errors.batchableShare}
@@ -567,14 +600,23 @@ function useIsHydrated(): boolean {
 
 interface WorkloadFormProps {
   onReview: (lines: WorkloadLine[]) => void;
+  /** Lines extracted by the AI intake. They replace the stored draft on mount. */
+  initialLines?: WorkloadLine[];
+  /** Changes when the parent wants a fresh draft, which remounts the editor. */
+  draftKey?: number;
 }
 
-export function WorkloadForm({ onReview }: WorkloadFormProps) {
+export function WorkloadForm({
+  onReview,
+  initialLines,
+  draftKey = 0,
+}: WorkloadFormProps) {
   const hydrated = useIsHydrated();
   return (
     <WorkloadFormEditor
-      key={hydrated ? "hydrated" : "defaults"}
+      key={`${hydrated ? "hydrated" : "defaults"}-${draftKey}`}
       hydrated={hydrated}
+      initialLines={initialLines}
       onReview={onReview}
     />
   );
@@ -582,15 +624,21 @@ export function WorkloadForm({ onReview }: WorkloadFormProps) {
 
 function WorkloadFormEditor({
   hydrated,
+  initialLines,
   onReview,
 }: {
   hydrated: boolean;
+  initialLines?: WorkloadLine[];
   onReview: (lines: WorkloadLine[]) => void;
 }) {
-  const [drafts, setDrafts] = useState<LineDraft[]>(() =>
-    hydrated ? loadInitialDrafts() : [lineToDraft(defaultWorkloadLine)],
-  );
-  const [hasUserEdited, setHasUserEdited] = useState(false);
+  const hasInitialLines = Boolean(initialLines && initialLines.length > 0);
+  const [drafts, setDrafts] = useState<LineDraft[]>(() => {
+    if (initialLines && initialLines.length > 0) {
+      return initialLines.map(lineToDraft);
+    }
+    return hydrated ? loadInitialDrafts() : [lineToDraft(defaultWorkloadLine)];
+  });
+  const [hasUserEdited, setHasUserEdited] = useState(hasInitialLines);
   const [submission, setSubmission] = useState<SubmissionErrors | null>(null);
   const errorSummaryRef = useRef<HTMLDivElement>(null);
 
