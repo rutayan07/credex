@@ -1,4 +1,4 @@
-import { WorkloadForm } from "./workload-form";
+import { CostOptimizer } from "./cost-optimizer";
 
 export default function Home() {
   return (
@@ -11,7 +11,7 @@ export default function Home() {
           Describe your LLM workload to get a deterministic cost breakdown.
         </p>
       </header>
-      <WorkloadForm />
+      <CostOptimizer />
     </main>
   );
 }

@@ -2,36 +2,25 @@
 
 import {
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
+  type FormEvent,
   type ReactNode,
 } from "react";
 import { pricingCatalog, type ProviderName } from "../data/pricing";
 import type { QualityRequirement, TaskType } from "../data/tiers";
 import { LIMITS, MAX_WORKLOAD_LINES } from "../lib/workload/constants";
 import { defaultWorkloadLine } from "../lib/workload/defaults";
+import {
+  QUALITY_REQUIREMENT_OPTIONS,
+  shareToPercentInput,
+  TASK_TYPE_OPTIONS,
+} from "../lib/workload/format";
 import { workloadLineSchema, workloadSchema } from "../lib/workload/schema";
 import type { WorkloadLine } from "../lib/workload/types";
 
 const STORAGE_KEY = "meterline.workload.v1";
-
-const TASK_OPTIONS: ReadonlyArray<{ value: TaskType; label: string }> = [
-  { value: "chat", label: "Chat" },
-  { value: "classification-extraction", label: "Classification / extraction" },
-  { value: "summarisation", label: "Summarisation" },
-  { value: "code-generation", label: "Code generation" },
-  { value: "rag-qa", label: "RAG / Q&A" },
-  { value: "agentic-multi-step", label: "Agentic multi-step" },
-];
-
-const QUALITY_OPTIONS: ReadonlyArray<{
-  value: QualityRequirement;
-  label: string;
-}> = [
-  { value: "must-stay-frontier", label: "must stay frontier" },
-  { value: "good-enough-is-fine", label: "good enough is fine" },
-  { value: "cheapest-that-works", label: "cheapest that works" },
-];
 
 type ValidationField = keyof Omit<WorkloadLine, "id" | "provenance">;
 type FieldErrors = Partial<Record<ValidationField, string>>;
@@ -68,6 +57,11 @@ interface DraftValidation {
   valid: boolean;
 }
 
+interface SubmissionErrors {
+  summary: string;
+  fields: Record<string, string>;
+}
+
 const CONTROL_BASE =
   "w-full rounded-lg border bg-white px-3 py-2 text-base text-slate-900 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-900 dark:text-slate-100 dark:focus-visible:outline-blue-300";
 
@@ -82,10 +76,6 @@ function controlClass(hasError: boolean): string {
   }`;
 }
 
-function formatSharePercent(share: number): string {
-  return String(Number((share * 100).toPrecision(12)));
-}
-
 function lineToDraft(line: WorkloadLine): LineDraft {
   return {
     id: line.id,
@@ -96,8 +86,8 @@ function lineToDraft(line: WorkloadLine): LineDraft {
     avgOutputTokens: String(line.avgOutputTokens),
     taskType: line.taskType,
     qualityRequirement: line.qualityRequirement,
-    repeatedPrefixShare: formatSharePercent(line.repeatedPrefixShare),
-    batchableShare: formatSharePercent(line.batchableShare),
+    repeatedPrefixShare: shareToPercentInput(line.repeatedPrefixShare),
+    batchableShare: shareToPercentInput(line.batchableShare),
     provenance: { ...line.provenance },
   };
 }
@@ -430,7 +420,7 @@ function WorkloadLineFields({
               aria-invalid={errors.taskType ? true : undefined}
               className={controlClass(Boolean(errors.taskType))}
             >
-              {TASK_OPTIONS.map((option) => (
+              {TASK_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -455,7 +445,7 @@ function WorkloadLineFields({
               aria-invalid={errors.qualityRequirement ? true : undefined}
               className={controlClass(Boolean(errors.qualityRequirement))}
             >
-              {QUALITY_OPTIONS.map((option) => (
+              {QUALITY_REQUIREMENT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -575,21 +565,34 @@ function useIsHydrated(): boolean {
   );
 }
 
-export function WorkloadForm() {
+interface WorkloadFormProps {
+  onReview: (lines: WorkloadLine[]) => void;
+}
+
+export function WorkloadForm({ onReview }: WorkloadFormProps) {
   const hydrated = useIsHydrated();
   return (
     <WorkloadFormEditor
       key={hydrated ? "hydrated" : "defaults"}
       hydrated={hydrated}
+      onReview={onReview}
     />
   );
 }
 
-function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
+function WorkloadFormEditor({
+  hydrated,
+  onReview,
+}: {
+  hydrated: boolean;
+  onReview: (lines: WorkloadLine[]) => void;
+}) {
   const [drafts, setDrafts] = useState<LineDraft[]>(() =>
     hydrated ? loadInitialDrafts() : [lineToDraft(defaultWorkloadLine)],
   );
   const [hasUserEdited, setHasUserEdited] = useState(false);
+  const [submission, setSubmission] = useState<SubmissionErrors | null>(null);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   const validations = drafts.map(validateDraft);
   const allValid = validations.every((validation) => validation.valid);
@@ -611,6 +614,7 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
     field: ValidationField,
     value: string,
   ) {
+    setSubmission(null);
     setDrafts((current) =>
       current.map((draft) =>
         draft.id === lineId ? applyFieldValue(draft, field, value) : draft,
@@ -625,6 +629,7 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
     );
     if (!providerEntry) return;
 
+    setSubmission(null);
     const firstModelId = providerEntry.models[0]?.id ?? "";
     setDrafts((current) =>
       current.map((draft) => {
@@ -645,6 +650,7 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
   }
 
   function handleAdd() {
+    setSubmission(null);
     setDrafts((current) => {
       if (current.length >= MAX_WORKLOAD_LINES) return current;
       const base = lineToDraft(defaultWorkloadLine);
@@ -661,6 +667,7 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
   }
 
   function handleRemove(lineId: string) {
+    setSubmission(null);
     setDrafts((current) =>
       current.length <= 1
         ? current
@@ -675,8 +682,75 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
     } catch {
       // Ignore storage errors; the form still works in memory.
     }
+    setSubmission(null);
     setHasUserEdited(false);
     setDrafts([lineToDraft(defaultWorkloadLine)]);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const result = workloadSchema.safeParse(
+      validations.map((validation) => validation.line),
+    );
+
+    if (result.success) {
+      setSubmission(null);
+      onReview(result.data);
+      return;
+    }
+
+    const fields: Record<string, string> = {};
+    let firstInvalidField: { lineIndex: number; field: ValidationField } | null =
+      null;
+
+    for (const issue of result.error.issues) {
+      const [lineIndex, field] = issue.path;
+      if (typeof lineIndex === "number" && isValidationField(field)) {
+        const key = `${lineIndex}:${field}`;
+        if (fields[key] === undefined) {
+          fields[key] = describeFieldError(field);
+          if (firstInvalidField === null) {
+            firstInvalidField = { lineIndex, field };
+          }
+        }
+      }
+    }
+
+    const issueCount = result.error.issues.length;
+    setSubmission({
+      summary: `We could not review this workload: ${issueCount} ${
+        issueCount === 1 ? "field needs" : "fields need"
+      } attention. Fix the highlighted ${
+        issueCount === 1 ? "field" : "fields"
+      } and try again.`,
+      fields,
+    });
+
+    if (firstInvalidField !== null) {
+      window.requestAnimationFrame(() => {
+        document
+          .getElementById(
+            `workload-line-${firstInvalidField.lineIndex}-${firstInvalidField.field}`,
+          )
+          ?.focus();
+      });
+    } else {
+      window.requestAnimationFrame(() => errorSummaryRef.current?.focus());
+    }
+  }
+
+  function errorsForLine(index: number, liveErrors: FieldErrors): FieldErrors {
+    if (submission === null) return liveErrors;
+
+    const merged: FieldErrors = { ...liveErrors };
+    for (const field of EDITABLE_FIELDS) {
+      const submitted = submission.fields[`${index}:${field}`];
+      if (submitted !== undefined && merged[field] === undefined) {
+        merged[field] = submitted;
+      }
+    }
+    return merged;
   }
 
   const atMax = drafts.length >= MAX_WORKLOAD_LINES;
@@ -688,15 +762,23 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
       : "Add or remove lines as needed.";
 
   return (
-    <form
-      className="space-y-6"
-      noValidate
-      onSubmit={(event) => event.preventDefault()}
-    >
+    <form className="space-y-6" noValidate onSubmit={handleSubmit}>
+      {submission ? (
+        <div
+          ref={errorSummaryRef}
+          role="alert"
+          tabIndex={-1}
+          className="rounded-2xl border border-red-700 bg-red-50 p-4 text-sm font-semibold text-red-900 dark:border-red-400 dark:bg-red-950/50 dark:text-red-100"
+        >
+          {submission.summary}
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-300 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div>
           <h2
             id="workload-lines-heading"
+            tabIndex={-1}
             className="text-lg font-semibold text-slate-900 dark:text-slate-100"
           >
             Workload lines
@@ -733,7 +815,7 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
             key={draft.id}
             draft={draft}
             index={index}
-            errors={validations[index]?.errors ?? {}}
+            errors={errorsForLine(index, validations[index]?.errors ?? {})}
             canRemove={!atMin}
             onFieldChange={(field, value) =>
               handleFieldChange(draft.id, field, value)
@@ -746,10 +828,19 @@ function WorkloadFormEditor({ hydrated }: { hydrated: boolean }) {
         ))}
       </section>
 
-      <p className="text-sm text-slate-600 dark:text-slate-400">
-        Fields are validated as you type. Workload lines are saved in this
-        browser only.
-      </p>
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-300 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/60 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <p className="max-w-xl text-sm text-slate-700 dark:text-slate-300">
+          Fields are validated as you type and workload lines are saved in this
+          browser only. No costs are calculated until you confirm on the review
+          step.
+        </p>
+        <button
+          type="submit"
+          className={`shrink-0 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-800 dark:bg-blue-500 dark:text-slate-950 dark:hover:bg-blue-400 ${BUTTON_FOCUS}`}
+        >
+          Review and calculate
+        </button>
+      </div>
     </form>
   );
 }
