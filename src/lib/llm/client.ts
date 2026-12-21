@@ -1,10 +1,8 @@
 import {
   INTAKE_MAX_OUTPUT_TOKENS,
-  INTAKE_RESPONSE_SCHEMA,
   INTAKE_SYSTEM_PROMPT,
   INTAKE_TEMPERATURE,
   INTAKE_TIMEOUT_MS,
-  toGeminiSchema,
 } from "./intake-prompt";
 
 export type IntakeClientErrorReason =
@@ -114,8 +112,12 @@ function createGeminiClient(apiKey: string, model: string): IntakeClient {
           generationConfig: {
             temperature: INTAKE_TEMPERATURE,
             maxOutputTokens: INTAKE_MAX_OUTPUT_TOKENS,
+            // JSON mode only, no responseSchema. Gemini rejected the full
+            // schema with 400 INVALID_ARGUMENT: too many nullable fields make
+            // the constraint state space too large to serve. The prompt states
+            // the exact shape and zod is the gate, so a reply that ignores it
+            // is rejected before it reaches the form.
             responseMimeType: "application/json",
-            responseSchema: toGeminiSchema(INTAKE_RESPONSE_SCHEMA),
           },
         },
       )) as {
