@@ -2,6 +2,8 @@
 
 Meterline LLM Cost Optimizer is a free web app for Meterline's visitors: they describe an LLM API workload and receive a deterministic cost breakdown and savings estimate. This repository contains the Next.js App Router app with the accessible workload intake form and local persistence, explicit review gate, results view with per-lever breakdown and top eligible options, sourced pricing data, quality tier catalog, deterministic cost engine, and generated pricing and tier docs.
 
+**Live app:** https://credex-meterline.netlify.app/
+
 ## Quick start
 
 ```bash
