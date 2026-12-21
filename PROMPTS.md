@@ -48,6 +48,8 @@ Rules:
 
 ## Output schema
 
+This is the contract the reply is validated against in `src/lib/llm/validate.ts`, and the shape the prompt describes to the model. It was also written to be sent to Gemini as `responseSchema`; that was tried and rejected with `400 INVALID_ARGUMENT`, because a schema with this many nullable fields produces a constraint that has too many states for Gemini to serve. So the model runs in JSON mode with the shape stated in words, and zod rejects anything that does not match. The schema below is the single source of truth either way.
+
 ```json
 {
   "type": "object",

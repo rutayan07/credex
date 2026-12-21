@@ -72,7 +72,7 @@ The calculator itself calls no LLM: cost is zero and the report has no network l
 The intake is bounded on seven axes, all enforced in code rather than by prompt wording:
 
 - **One call per intake**, to one small model (`LLM_MODEL`, default `gemini-3.5-flash-lite`), at temperature 0.
-- **Output capped** at 1,200 tokens, with JSON schema output so a malformed reply is rejected rather than parsed loosely.
+- **Output capped** at 1,200 tokens, in JSON mode, with zod as the gate so a malformed reply is rejected rather than parsed loosely. Gemini's `responseSchema` was the first attempt and Gemini refused it with `400 INVALID_ARGUMENT: the specified schema produces a constraint that has too many states`; eleven fields with nullable values is more optionality than its structured-output constraint solver will serve. The prompt states the exact shape instead, and the zod contract is what actually enforces it.
 - **An 8 second timeout** through `AbortSignal.timeout`.
 - **Input capped** at 2,000 characters.
 - **Per-IP limit** of 10 an hour, keyed by a salted hash plus the window index, so no address is ever stored.
